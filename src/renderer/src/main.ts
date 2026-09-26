@@ -307,11 +307,17 @@ function createButton(cfg: ButtonConfig): HTMLElement {
   const L = settings ? t(settings.lang) : t('ko')
   const subLabel = cfg.action === 'scroll-up' ? L.scrollUp
     : cfg.action === 'scroll-down' ? L.scrollDown : cfg.label
-  el.innerHTML = `
-    <span class="fill"></span>
-    <span class="glyph">${cfg.glyph}</span>
-    <span class="sub-label">${subLabel}</span>
-  `
+  // textContent로 삽입 — glyph/label은 settings.json에서 오는 값이라 innerHTML 보간을 피해둔다
+  // (지금은 커스텀 텍스트 입력 UI가 없어 위험 낮지만, 생기면 바로 XSS 경로가 되므로 선제 조치).
+  const fillEl = document.createElement('span')
+  fillEl.className = 'fill'
+  const glyphEl = document.createElement('span')
+  glyphEl.className = 'glyph'
+  glyphEl.textContent = cfg.glyph
+  const subLabelEl = document.createElement('span')
+  subLabelEl.className = 'sub-label'
+  subLabelEl.textContent = subLabel
+  el.replaceChildren(fillEl, glyphEl, subLabelEl)
 
   setupDrag(cfg, el)
 

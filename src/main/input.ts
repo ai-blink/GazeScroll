@@ -6,7 +6,7 @@
 //   2) Chromium (크롬/Edge/Electron 등): SendInput으로 실제 휠 입력 주입.
 //      합성 PostMessage는 봇 방지로 무시하므로 OS 입력 큐에 실제 휠을 넣어야 한다.
 //      휠은 커서 아래 창으로 가므로 커서를 대상 창 중심으로 잠깐 옮긴 뒤 복원한다.
-// 분기는 포그라운드 창 클래스로 판단한다(foregroundClass).
+// 경로는 설정(scrollMethod)에서 사용자가 직접 고른다(자동 클래스 분기는 D-026에서 제거됨).
 // 키 합성(PgDn 등)은 SendInput 키보드.
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -111,14 +111,6 @@ export function isLeftMouseDown(): boolean {
   return (fnGetAsyncKeyState(VK_LBUTTON) & 0x8000) !== 0
 }
 
-// 현재 포그라운드 창의 클래스명. (분기 판단용)
-export function foregroundClass(): string {
-  if (!init() || !fnGetForegroundWindow) return ''
-  const hwnd = fnGetForegroundWindow()
-  if (!hwnd) return ''
-  return classNameOf(hwnd)
-}
-
 // 창 제목(캡션). 빈 문자열이면 제목 없는 창(도구/백그라운드).
 function titleOf(hwnd: unknown): string {
   if (!fnGetWindowTextW) return ''
@@ -152,18 +144,23 @@ function exeOf(hwnd: unknown): string {
   }
 }
 
-// 현재 포그라운드 창의 exe명(소문자). 붙일 창 허용 목록 게이트용.
-// 50ms 폴링이 allow 목록 사용 시 매 틱 호출하므로, 같은 창이 계속 포그라운드면
-// OpenProcess/QueryFullProcessImageName 반복을 피하려 HWND(주소) 기준으로 캐시한다.
-let fgExeCache: { addr: bigint; exe: string } = { addr: 0n, exe: '' }
+// 현재 포그라운드 창의 exe명(소문자). 붙일 창 허용/차단 목록 게이트용.
+// 50ms 폴링이 필터 사용 시 매 틱 호출하므로, 같은 창이 계속 포그라운드면
+// OpenProcess/QueryFullProcessImageName 반복을 피하려 HWND(주소)+pid 기준으로 캐시한다.
+// (addr만 쓰면 창이 닫힌 뒤 OS가 그 주소를 다른 프로세스 창에 재사용할 때 옛 exe명이
+// 한 틱 잘못 반환될 수 있어 — 필터 신뢰성 문제라 pid도 같이 확인해 그 경우 캐시 미스시킨다.)
+let fgExeCache: { addr: bigint; pid: number; exe: string } = { addr: 0n, pid: 0, exe: '' }
 export function foregroundExe(): string {
-  if (!init() || !fnGetForegroundWindow || !koffiRef) return ''
+  if (!init() || !fnGetForegroundWindow || !fnGetWindowThreadProcessId || !koffiRef) return ''
   const hwnd = fnGetForegroundWindow()
   if (!hwnd) return ''
   const addr = BigInt(koffiRef.address(hwnd))
-  if (addr === fgExeCache.addr) return fgExeCache.exe
+  const pidBox = [0]
+  fnGetWindowThreadProcessId(hwnd, pidBox)
+  const pid = pidBox[0]
+  if (pid && addr === fgExeCache.addr && pid === fgExeCache.pid) return fgExeCache.exe
   const exe = exeOf(hwnd)
-  fgExeCache = { addr, exe }
+  fgExeCache = { addr, pid, exe }
   return exe
 }
 
@@ -231,12 +228,6 @@ function scrollTargetHwnd(): unknown {
   }
   if (foregroundFallbackBlocked) return null // 현재 포그라운드가 필터에 막힘 — 대상 없음으로 처리
   return fnGetForegroundWindow ? fnGetForegroundWindow() : null
-}
-
-// lock된 대상 창의 클래스명. (probe 로그 context — 사용자가 테스트하던 실제 앱)
-export function lockedTargetClass(): string {
-  if (!lockedTargetHwnd) return foregroundClass()
-  return classNameOf(lockedTargetHwnd)
 }
 
 // lock된(=추종할) 대상 창의 스크린 사각형(물리 픽셀). 붙이기 모드에서 리모컨을 이 창에 앵커.
