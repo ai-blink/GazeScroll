@@ -201,6 +201,16 @@ export function listWindows(): Array<{ title: string; className: string; exe: st
 // post/child 스크롤은 그 기억된 창에 보낸다(클릭이 잠깐 튀어도 직전 작업 창 유지).
 let lockedTargetHwnd: unknown = null
 
+// 창 필터(attachFilterMode allow/block) 게이트. lockedTargetHwnd가 없을 때(최초 실행 직후,
+// 또는 IsWindow 검사로 리셋된 직후) scrollTargetHwnd()가 GetForegroundWindow로 무조건 폴백하던
+// 버그 수정용 — 그 폴백이 필터를 우회해 차단 대상 창에도 스크롤/붙이기가 적용됐다.
+// index.ts가 매 폴링 틱 settings.attachFilterMode 판정 결과로 갱신한다(input.ts는 electron·
+// settings를 모르므로 boolean 게이트만 받는다 — 계층 경계 유지).
+let foregroundFallbackBlocked = false
+export function setFilterGate(pass: boolean): void {
+  foregroundFallbackBlocked = !pass
+}
+
 export function refreshScrollTarget(excludeAddr: bigint = 0n): void {
   if (!init() || !fnGetForegroundWindow || !koffiRef) return
   const hwnd = fnGetForegroundWindow()
@@ -219,6 +229,7 @@ function scrollTargetHwnd(): unknown {
     if (!fnIsWindow || fnIsWindow(lockedTargetHwnd)) return lockedTargetHwnd
     lockedTargetHwnd = null
   }
+  if (foregroundFallbackBlocked) return null // 현재 포그라운드가 필터에 막힘 — 대상 없음으로 처리
   return fnGetForegroundWindow ? fnGetForegroundWindow() : null
 }
 

@@ -1,6 +1,6 @@
 import { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, globalShortcut, screen, shell } from 'electron'
 import { join } from 'path'
-import { scrollPost, scrollPostTop, scrollInject, refreshScrollTarget, getTargetRect, getCursorScreenPos, keyPress, isLeftMouseDown, foregroundExe, listWindows } from './input'
+import { scrollPost, scrollPostTop, scrollInject, refreshScrollTarget, getTargetRect, getCursorScreenPos, keyPress, isLeftMouseDown, foregroundExe, listWindows, setFilterGate } from './input'
 import { loadSettings, saveSettings, Settings } from './settings'
 import { t } from '../shared/i18n'
 
@@ -87,15 +87,17 @@ function startCursorPolling(): void {
     //   all  : 필터 없이 모든 창 추종(기본)
     //   allow: 목록에 있는 창에서만 추종(목록 비면 전체 허용 = all과 동일)
     //   block: 목록에 있는 창만 제외하고 나머지 추종
-    if (!pressed) {
-      const mode = settings.attachFilterMode
-      let pass = true
-      if (mode !== 'all' && settings.attachAllow.length > 0) {
-        const inList = settings.attachAllow.includes(foregroundExe())
-        pass = mode === 'block' ? !inList : inList
-      }
-      if (pass) refreshScrollTarget(overlayHwndAddr)
+    // pass는 매 틱(누름 여부 무관) 계산해 setFilterGate로 넘긴다 — lockedTargetHwnd가 없을 때
+    // (최초 실행 직후·대상 창 종료로 리셋된 직후) scrollTargetHwnd()가 필터 우회하고 현재
+    // 포그라운드로 폴백하던 버그 수정. refreshScrollTarget(lock 갱신) 자체는 기존대로 !pressed일 때만.
+    const mode = settings.attachFilterMode
+    let pass = true
+    if (mode !== 'all' && settings.attachAllow.length > 0) {
+      const inList = settings.attachAllow.includes(foregroundExe())
+      pass = mode === 'block' ? !inList : inList
     }
+    setFilterGate(pass)
+    if (!pressed && pass) refreshScrollTarget(overlayHwndAddr)
     const p = getCursorScreenPos()
     if (!p) return
     // 물리 픽셀 → DIP(CSS px), 그리고 오버레이 창 기준 좌표로 변환
