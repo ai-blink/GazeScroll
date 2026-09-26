@@ -1,7 +1,7 @@
 import { app } from 'electron'
 import { join } from 'path'
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'fs'
-import type { Lang } from '../shared/i18n'
+import { resolveDefaultLang, type Lang } from '../shared/i18n'
 
 export interface ButtonConfig {
   id: string
@@ -45,7 +45,7 @@ export interface Settings {
   attachFilterMode: 'all' | 'allow' | 'block'  // 필터 방식: all=전체 창 추종 / allow=목록 창에서만 / block=목록 창만 제외
   globalHotkey: string
   showOverlay: boolean
-  lang: Lang  // UI 언어(ko/en/ja/zh-CN/zh-TW/hi/es). 기본 ko.
+  lang: Lang  // UI 언어(ko/en/ja/zh-CN/zh-TW/hi/es). 최초 실행 시 OS 로케일로 자동 감지, 이후 저장된 값 유지.
 }
 
 function computeDefaultButtons(screenWidth: number, screenHeight: number): ButtonConfig[] {
@@ -103,14 +103,14 @@ export function loadSettings(screenWidth?: number, screenHeight?: number): Setti
   try {
     const p = getSettingsPath()
     if (!existsSync(p)) {
-      const s = { ...DEFAULT_SETTINGS }
+      const s = { ...DEFAULT_SETTINGS, lang: resolveDefaultLang(app.getLocale()) }
       if (screenWidth && screenHeight) s.buttons = computeDefaultButtons(screenWidth, screenHeight)
       return s
     }
     const raw = readFileSync(p, 'utf-8')
     return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) }
   } catch {
-    const s = { ...DEFAULT_SETTINGS }
+    const s = { ...DEFAULT_SETTINGS, lang: resolveDefaultLang(app.getLocale()) }
     if (screenWidth && screenHeight) s.buttons = computeDefaultButtons(screenWidth, screenHeight)
     return s
   }

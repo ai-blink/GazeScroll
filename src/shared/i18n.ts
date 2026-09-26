@@ -14,6 +14,18 @@ export const LANGS: { code: Lang; label: string }[] = [
   { code: 'es', label: 'Español' }
 ]
 
+// OS 로케일(app.getLocale() — 'ko-KR'/'zh-Hant-TW' 등 BCP-47) → 지원 언어 매핑.
+// 최초 실행(settings.json 없음) 시 1회만 사용 — 매 실행 재판정 아님.
+export function resolveDefaultLang(locale: string): Lang {
+  const lc = locale.toLowerCase()
+  if (lc.startsWith('zh')) {
+    return lc.includes('hant') || lc.includes('tw') || lc.includes('hk') || lc.includes('mo') ? 'zh-TW' : 'zh-CN'
+  }
+  const primary = lc.split('-')[0]
+  const supported: Lang[] = ['ko', 'en', 'ja', 'hi', 'es']
+  return supported.includes(primary as Lang) ? (primary as Lang) : 'en'
+}
+
 export interface Strings {
   // 패널 제목·탭
   settingsTitle: string
