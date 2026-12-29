@@ -1,5 +1,6 @@
 import './style.css'
 import { t, LANGS, type Lang } from '../../shared/i18n'
+import { finalNumber, liveNumber } from '../../shared/number-input'
 
 declare global {
   interface Window {
@@ -735,15 +736,17 @@ function buildSettingsPanel(): void {
     const rg = $(rangeId) as HTMLInputElement
     const nm = $(numId) as HTMLInputElement
     const sync = (): void => { rg.value = String(get()); nm.value = String(get()) }
-    const commit = (raw: number): void => {
-      if (Number.isNaN(raw)) return
-      set(Math.min(max, Math.max(min, raw)))
+    const commit = (v: number | null): void => {
+      if (v === null) return
+      set(v)
       if (applyVis) applySettings(s)
       after?.()
-      persist(); sync()
+      persist()
     }
-    rg.addEventListener('input', () => commit(+rg.value))
-    nm.addEventListener('input', () => commit(+nm.value))
+    rg.addEventListener('input', () => { commit(finalNumber(rg.value, min, max)); sync() })
+    // 숫자 칸: 치는 중에는 칸을 다시 쓰지 않고, 다 친 뒤(change) 범위를 맞춘다.
+    nm.addEventListener('input', () => { commit(liveNumber(nm.value, min, max)); rg.value = String(get()) })
+    nm.addEventListener('change', () => { commit(finalNumber(nm.value, min, max)); sync() })
     sync()
   }
   pair('#sp-size', '#sp-size-n', 40, 120, () => s.btnSize, (v) => { s.btnSize = v }, true)
