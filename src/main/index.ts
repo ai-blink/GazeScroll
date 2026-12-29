@@ -1,6 +1,6 @@
 import { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, globalShortcut, screen, shell } from 'electron'
 import { join } from 'path'
-import { scrollPost, scrollPostTop, scrollInject, refreshScrollTarget, getTargetRect, getCursorScreenPos, keyPress, isLeftMouseDown, foregroundExe, listWindows, setFilterGate } from './input'
+import { scrollPost, scrollPostTop, scrollInject, refreshScrollTarget, getTargetRect, getCursorScreenPos, keyPress, pollLeftMouse, foregroundExe, listWindows, setFilterGate } from './input'
 import { loadSettings, saveSettings, Settings } from './settings'
 import { t } from '../shared/i18n'
 
@@ -72,6 +72,15 @@ let cursorTimer: ReturnType<typeof setInterval> | null = null
 // 붙이기 모드 target-rect IPC 중복 억제 캐시 — 대상 창이 안 움직이면 매 틱 renderer로
 // 같은 rect를 보내 버튼 DOM을 재배치하던 낭비를 없앤다. attachMode 토글 시 리셋(아래 save-settings).
 let lastSentRect = { x: NaN, y: NaN, w: NaN, h: NaN }
+
+// 커서를 읽을 수 없게 된 사실(숨김·화면 잠금)을 한 번만 알린다 → renderer가 진행 중인 응시·반복을 멈춘다.
+let cursorLost = false
+function sendCursorLost(): void {
+  if (cursorLost || !overlay || overlay.isDestroyed()) return
+  cursorLost = true
+  overlay.webContents.send('cursor-lost')
+}
+
 function startCursorPolling(): void {
   if (cursorTimer) return
   cursorTimer = setInterval(() => {
@@ -82,14 +91,14 @@ function startCursorPolling(): void {
     // 스크롤 대상 창 lock 갱신. 단 좌클릭이 눌린 동안은 동결 — 클릭 동작이 포그라운드를
     // 안구마우스 SW/시스템 창으로 잠깐 튀게 하므로, 클릭 직전의 대상 창을 고정해야 한다.
     // (오버레이가 포그라운드인 경우도 refreshScrollTarget 내부에서 스킵)
-    const pressed = isLeftMouseDown()
+    const mouse = pollLeftMouse()
     // 창 필터: 방식에 따라 lock 갱신 여부 결정 → 다른 창을 포커스해도 지정 규칙대로 추종/스크롤.
     //   all  : 필터 없이 모든 창 추종(기본)
     //   allow: 목록에 있는 창에서만 추종(목록 비면 전체 허용 = all과 동일)
     //   block: 목록에 있는 창만 제외하고 나머지 추종
     // pass는 매 틱(누름 여부 무관) 계산해 setFilterGate로 넘긴다 — lockedTargetHwnd가 없을 때
     // (최초 실행 직후·대상 창 종료로 리셋된 직후) scrollTargetHwnd()가 필터 우회하고 현재
-    // 포그라운드로 폴백하던 버그 수정. refreshScrollTarget(lock 갱신) 자체는 기존대로 !pressed일 때만.
+    // 포그라운드로 폴백하던 버그 수정. refreshScrollTarget(lock 갱신) 자체는 기존대로 안 눌렸을 때만.
     const mode = settings.attachFilterMode
     let pass = true
     if (mode !== 'all' && settings.attachAllow.length > 0) {
@@ -97,13 +106,14 @@ function startCursorPolling(): void {
       pass = mode === 'block' ? !inList : inList
     }
     setFilterGate(pass)
-    if (!pressed && pass) refreshScrollTarget(overlayHwndAddr)
+    if (!mouse.down && pass) refreshScrollTarget(overlayHwndAddr)
     const p = getCursorScreenPos()
-    if (!p) return
+    if (!p) { sendCursorLost(); return }
+    cursorLost = false
     // 물리 픽셀 → DIP(CSS px), 그리고 오버레이 창 기준 좌표로 변환
     const dip = screen.screenToDipPoint({ x: p.x, y: p.y })
     const b = overlay.getBounds()
-    overlay.webContents.send('cursor', Math.round(dip.x - b.x), Math.round(dip.y - b.y), pressed)
+    overlay.webContents.send('cursor', Math.round(dip.x - b.x), Math.round(dip.y - b.y), mouse.down, mouse.clicked)
 
     // 붙이기 모드: 대상 창 사각형을 오버레이 기준 CSS px로 변환해 전송 → renderer가 리모컨을 그 위에 앵커.
     if (settings.attachMode) {
@@ -147,8 +157,13 @@ function applyTrayLang(): void {
 function toggleOverlay(): void {
   if (!overlay) return
   visible = !visible
-  if (visible) overlay.show()
-  else overlay.hide()
+  if (visible) {
+    pollLeftMouse()  // 숨긴 동안의 클릭 기록을 비운다
+    overlay.show()
+  } else {
+    overlay.hide()
+    sendCursorLost()
+  }
 }
 
 ipcMain.on('set-ignore-mouse', (_e, ignore: boolean) => {
@@ -161,6 +176,7 @@ ipcMain.on('scroll', (_e, dir: 'up' | 'down', _sx: number, _sy: number) => {
   //   post  = top-level 창에 WM_MOUSEWHEEL PostMessage (크롬 등 Chromium, 커서 불변) — FlowType 패턴
   //   child = 자식 컨트롤에 WM_MOUSEWHEEL PostMessage (메모장 등 클래식 Win32, 커서 불변)
   //   inject= SendInput 실제 휠 (현재 커서 위치, PostMessage 무시 앱 폴백) — AltController 패턴
+  if (!visible || cursorLost) return  // 숨김·잠금 중에는 보내지 않는다
   const clicks = settings.scrollClicks  // 스크롤 감도(1회당 휠 노치 수)
   switch (settings.scrollMethod) {
     case 'child':

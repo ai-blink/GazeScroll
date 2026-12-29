@@ -1,5 +1,6 @@
 import './style.css'
 import { t, LANGS, type Lang } from '../../shared/i18n'
+import { PressTracker } from '../../shared/press-tracker'
 import { finalNumber, liveNumber } from '../../shared/number-input'
 
 declare global {
@@ -17,7 +18,8 @@ declare global {
       toggleOverlay: () => void
       setEditMode: (enabled: boolean) => void
       onSetEditMode: (callback: (enabled: boolean) => void) => void
-      onCursor: (callback: (x: number, y: number, pressed: boolean) => void) => void
+      onCursor: (callback: (x: number, y: number, pressed: boolean, clicked: boolean) => void) => void
+      onCursorLost: (callback: () => void) => void
       onTargetRect: (callback: (x: number, y: number, w: number, h: number) => void) => void
       quit: () => void
     }
@@ -82,10 +84,11 @@ function setIgnore(ignore: boolean): void {
 // 않으므로 main의 GetCursorPos 폴링 좌표(window.api.onCursor)를 쓴다.
 // 이렇게 해야 스크롤 휠이 버튼(=커서) 아래 대상 창에 닿고, hover가 끊기지 않아 반복이 부드럽다.
 let currentHoverId: string | null = null
+const ACTION_BTN = '.rbtn:not(.edit-key):not(.quit-key)'  // 🔑·⏻는 onCursor에서 길게 응시로 따로 처리
 
 function updateHover(clientX: number, clientY: number): void {
   const el = document.elementFromPoint(clientX, clientY)
-  const btn = el?.closest('.rbtn:not(.edit-key)') as HTMLElement | null  // 🔑는 onCursor에서 직접 처리
+  const btn = el?.closest(ACTION_BTN) as HTMLElement | null
   const id = btn?.dataset.id ?? null
   if (id !== currentHoverId) {
     if (currentHoverId) leaveDwell(currentHoverId)
@@ -97,11 +100,11 @@ function updateHover(clientX: number, clientY: number): void {
 // main 커서 폴링(50ms)으로 모든 ignoreMouse 토글·hover 판정을 한다.
 // (forward mousemove는 비포커스 클릭스루 창엔 안 오므로 폴링이 유일한 신뢰 신호 — AltController 방식)
 //  - 편집모드: 커서가 버튼·설정패널 위일 때만 클릭 가능(드래그 중엔 고정). 빈 곳은 통과.
-//  - 클릭모드: 액션 버튼 위일 때만 클릭 가능(🔑 제외). 빈 곳은 통과. + 🔑 gaze 처리.
+//  - 클릭모드: 항상 클릭스루 유지하고 버튼 위 클릭을 폴링으로 판정.
 //  - 드웰모드: 항상 클릭스루 유지하고 gaze로 dwell 판정.
+//  - 🔑·⏻: 두 모드 모두 길게 응시. 누르고 있기를 요구하면 드웰 클릭 사용자가 클릭모드에서 설정으로 못 돌아온다.
 let dragActive = false
-let editKeyCharging = false
-window.api.onCursor((x, y, pressed) => {
+window.api.onCursor((x, y, pressed, clicked) => {
   if (editMode) {
     // 편집모드만 오버레이를 인터랙티브로(패널·드래그 실제 클릭). 빈 곳은 통과, 드래그 중 고정.
     if (!dragActive) {
@@ -110,48 +113,45 @@ window.api.onCursor((x, y, pressed) => {
     }
     return
   }
-  // 🔑 편집키: 작동 방식에 맞춰 충전. dwell=3초 응시, click=3초 물리 길게누름.
-  const el = document.elementFromPoint(x, y)
-  const overEditKey = !!el?.closest('.edit-key')
-  const charging = overEditKey && (settings?.triggerMode === 'click' ? pressed : true)
-  if (charging && !editKeyCharging) { editKeyCharging = true; enterEditCharge() }
-  else if (!charging && editKeyCharging) { editKeyCharging = false; leaveEditCharge() }
+  const holdKey = (document.elementFromPoint(x, y)?.closest('.edit-key, .quit-key') ?? null) as HTMLElement | null
+  if (holdKey !== heldKeyEl) { leaveHoldKey(); if (holdKey) enterHoldKey(holdKey) }
 
   if (settings?.triggerMode === 'click') {
     // 흡수(안 뚫림) 제거 — 오버레이는 항상 클릭스루라 물리 클릭이 대상 창으로 통과한다.
     // 버튼은 부착으로 대상 창 위에 있으니 통과해도 그 창을 클릭할 뿐(무해) + 실제 물리휠이 통과해 스크롤됨.
     setIgnore(true)
-    handleClickPoll(x, y, pressed)  // 액션 버튼 물리 클릭 감지(🔑 제외, 폴링 좌표+버튼상태 기반이라 클릭스루여도 동작)
+    handleClickPoll(x, y, pressed, clicked)  // 액션 버튼 클릭 감지(🔑·⏻ 제외, 폴링 좌표+버튼상태 기반이라 클릭스루여도 동작)
     return
   }
   updateHover(x, y)  // dwell 액션 버튼
 })
 
-// 클릭모드 폴링 감지: 버튼 위에서 물리 좌클릭 누름 → 발동(반복이면 뗄 때까지). 오버레이는 항상
+// 진행 중인 응시·반복·길게 응시를 모두 멈춘다(편집 진입·종료, 숨김, 화면 잠금).
+function stopAllInput(): void {
+  if (currentHoverId) { leaveDwell(currentHoverId); currentHoverId = null }
+  leaveHoldKey()
+  const held = pressTracker.reset()
+  if (held) stopClickRepeat(held)
+}
+window.api.onCursorLost(() => stopAllInput())
+
+// 클릭모드 폴링 감지: 버튼 위에서 새로 누름 → 발동(반복이면 뗄 때까지). 오버레이는 항상
 // 클릭스루라 클릭·실제 물리휠이 뒤 대상 창으로 통과(부착으로 버튼을 대상 창 위에 두는 게 기본).
-let clickHeldId: string | null = null
+const pressTracker = new PressTracker()
 function stopClickRepeat(id: string): void {
   const r = clickState.get(id)
   if (r) { clearInterval(r); clickState.delete(id) }
 }
-function handleClickPoll(x: number, y: number, pressed: boolean): void {
+function handleClickPoll(x: number, y: number, pressed: boolean, clicked: boolean): void {
   const el = document.elementFromPoint(x, y)
-  const btn = el?.closest('.rbtn:not(.edit-key)') as HTMLElement | null
-  const id = btn?.dataset.id ?? null
-  if (pressed && id && clickHeldId !== id) {
-    if (clickHeldId) stopClickRepeat(clickHeldId)
-    clickHeldId = id
-    const entry = buttons.get(id)
-    if (entry) {
-      fireButton(entry.cfg, entry.el)
-      if (settings?.repeatMode === 'repeat') {
-        clickState.set(id, setInterval(() => fireButton(entry.cfg, entry.el), settings?.repeatMs ?? 250))
-      }
-    }
-  } else if (clickHeldId && (!pressed || id !== clickHeldId)) {
-    // 떼거나 버튼 밖으로 이동 → 정지
-    stopClickRepeat(clickHeldId)
-    clickHeldId = null
+  const btn = el?.closest(ACTION_BTN) as HTMLElement | null
+  const { fire, hold, stop } = pressTracker.update(btn?.dataset.id ?? null, pressed, clicked)
+  if (stop) stopClickRepeat(stop)
+  const entry = fire ? buttons.get(fire) : undefined
+  if (!fire || !entry) return
+  fireButton(entry.cfg, entry.el)
+  if (hold && settings?.repeatMode === 'repeat') {
+    clickState.set(fire, setInterval(() => fireButton(entry.cfg, entry.el), settings?.repeatMs ?? 250))
   }
 }
 
@@ -167,27 +167,32 @@ function fireButton(cfg: ButtonConfig, el: HTMLElement): void {
     window.api.scroll(dir, cx, cy)
   } else if (cfg.action === 'key') {
     window.api.keyPress(cfg.vk ?? 0, cfg.scan ?? 0, cfg.scanMode ?? false)
-  } else if (cfg.action === 'quit') {
-    window.api.quit()
   }
 }
 
-// 🔑 편집키: 3초 응시(길게 누름)하면 편집모드 진입 (키보드 Alt+E 없이 안구마우스로)
+// 🔑 편집키·⏻ 종료키: 길게 응시하면 발동 (키보드 Alt+E 없이 안구마우스로).
+// 종료는 되돌리기 어려워(다시 켤 때 관리자 승인) 드웰 시간과 무관하게 3초로 고정한다.
 const EDIT_KEY_ID = '__edit'
 const QUIT_KEY_ID = '__quit'
 const EDIT_HOLD_MS = 3000
+const QUIT_HOLD_MS = 3000
 let editKeyEl: HTMLElement | null = null
-let editChargeTimer: ReturnType<typeof setTimeout> | null = null
+let quitKeyEl: HTMLElement | null = null
+let heldKeyEl: HTMLElement | null = null
+let holdTimer: ReturnType<typeof setTimeout> | null = null
 
-function enterEditCharge(): void {
-  if (editMode || !editKeyEl) return
-  editKeyEl.classList.add('dwell-active')
-  editChargeTimer = setTimeout(() => applyEditMode(true), settings?.editHoldMs ?? EDIT_HOLD_MS)
+function enterHoldKey(el: HTMLElement): void {
+  heldKeyEl = el
+  el.classList.add('dwell-active')
+  holdTimer = el === quitKeyEl
+    ? setTimeout(() => window.api.quit(), QUIT_HOLD_MS)
+    : setTimeout(() => applyEditMode(true), settings?.editHoldMs ?? EDIT_HOLD_MS)
 }
 
-function leaveEditCharge(): void {
-  if (editChargeTimer) { clearTimeout(editChargeTimer); editChargeTimer = null }
-  editKeyEl?.classList.remove('dwell-active')
+function leaveHoldKey(): void {
+  if (holdTimer) { clearTimeout(holdTimer); holdTimer = null }
+  heldKeyEl?.classList.remove('dwell-active')
+  heldKeyEl = null
 }
 
 // 중앙 dwell 상태 (버튼 id → 타이머). hover 판정은 전역 mousemove가 담당.
@@ -197,7 +202,6 @@ const clickState = new Map<string, ReturnType<typeof setInterval>>()
 
 function enterDwell(id: string): void {
   if (editMode) return
-  if (id === EDIT_KEY_ID) { enterEditCharge(); return }
   if (settings?.triggerMode === 'click') return  // 클릭 모드: dwell 비활성(클릭 핸들러가 처리)
   const entry = buttons.get(id)
   if (!entry) return
@@ -220,7 +224,6 @@ function enterDwell(id: string): void {
 }
 
 function leaveDwell(id: string): void {
-  if (id === EDIT_KEY_ID) { leaveEditCharge(); return }
   const st = dwellState.get(id)
   if (st) {
     if (st.charge) clearTimeout(st.charge)
@@ -829,13 +832,9 @@ function applyEditMode(enabled: boolean): void {
   if (editMode === enabled) return
   editMode = enabled
   document.body.classList.toggle('edit', editMode)
+  // 편집모드에선 onCursor가 초반 return하므로 돌던 응시·반복 타이머를 여기서 직접 정리한다.
+  stopAllInput()
   if (enabled) {
-    leaveEditCharge()
-    editKeyCharging = false
-    if (currentHoverId) { leaveDwell(currentHoverId); currentHoverId = null }
-    // 편집모드 진입 시 onCursor가 초반 return하므로 handleClickPoll의 정지 경로에 도달 못 함.
-    // 클릭 반복(click+repeat)이 돌던 중이면 여기서 좀비 interval을 직접 정리한다.
-    if (clickHeldId) { stopClickRepeat(clickHeldId); clickHeldId = null }
     showSettingsPanel(true)
   } else {
     showSettingsPanel(false)
@@ -871,7 +870,7 @@ function applySettings(s: Settings): void {
   document.body.classList.add(s.btnRadius === '50%' ? 'shape-circle' : s.btnRadius === '6px' ? 'shape-square' : 'shape-rounded')
 }
 
-// 🔑 편집키 버튼: 오버레이 우상단 고정. 일반 모드에서 3초 응시 시 편집모드 진입.
+// 🔑 편집키 버튼: 기본 좌하단. 일반 모드에서 길게 응시하면 편집모드 진입.
 // settings.buttons에 넣지 않으므로 저장/삭제/드래그 대상이 아님(별도 컨트롤).
 function createEditKey(): void {
   const el = document.createElement('div')
@@ -942,8 +941,8 @@ function createEditKey(): void {
   editKeyEl = el
 }
 
-// ⏻ 종료 버튼: 오버레이 우하단 고정. 작동 방식(dwell 응시 / click 물리클릭)에 맞춰 발동 → 앱 종료.
-// buttons Map에 넣어 기존 dwell/click 핸들러가 처리하되, saveButtons에서 제외돼 settings.buttons엔 저장 안 됨.
+// ⏻ 종료 버튼: 기본 우하단. 작동 방식과 관계없이 3초 응시하면 앱 종료(🔑와 같은 길게 응시 경로).
+// buttons Map에 있지만 saveButtons에서 제외돼 settings.buttons엔 저장 안 됨.
 function createQuitKey(): void {
   const el = document.createElement('div')
   el.className = 'rbtn quit-key'
@@ -966,7 +965,7 @@ function createQuitKey(): void {
     overflow: hidden;
     user-select: none;
     z-index: 10;
-    --dwell-ms: ${settings?.dwellMs ?? 700}ms;
+    --dwell-ms: ${QUIT_HOLD_MS}ms;
   `
   el.innerHTML = `
     <span class="fill"></span>
@@ -1015,6 +1014,7 @@ function createQuitKey(): void {
 
   overlayEl.appendChild(el)
   buttons.set(QUIT_KEY_ID, { el, cfg })
+  quitKeyEl = el
 }
 
 // 붙이기 모드: 대상 창 사각형(오버레이 CSS px)에 스크롤 버튼을 앵커(오른쪽 안쪽, 세로 중앙 스택).

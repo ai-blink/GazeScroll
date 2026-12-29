@@ -104,11 +104,15 @@ export function getCursorScreenPos(): { x: number; y: number } | null {
   return pt
 }
 
-// 물리 왼쪽 마우스 버튼이 눌려 있는지. (클릭 모드 — 오버레이를 클릭스루로 유지한 채 폴링 감지)
+// 왼쪽 마우스 버튼 상태. (클릭 모드 — 오버레이를 클릭스루로 유지한 채 폴링 감지)
+//  down    = 지금 눌려 있음(상위 비트)
+//  clicked = 지난 호출 뒤 눌린 적이 있음(하위 비트). 드웰 클릭 도구의 클릭은 누름·뗌이 거의 동시라
+//            폴링 사이에 끝나 down만으로는 놓친다. (다른 프로그램이 같은 API로 먼저 읽어 가면 빠질 수 있음)
 const VK_LBUTTON = 0x01
-export function isLeftMouseDown(): boolean {
-  if (!init() || !fnGetAsyncKeyState) return false
-  return (fnGetAsyncKeyState(VK_LBUTTON) & 0x8000) !== 0
+export function pollLeftMouse(): { down: boolean; clicked: boolean } {
+  if (!init() || !fnGetAsyncKeyState) return { down: false, clicked: false }
+  const state = fnGetAsyncKeyState(VK_LBUTTON)
+  return { down: (state & 0x8000) !== 0, clicked: (state & 0x0001) !== 0 }
 }
 
 // 창 제목(캡션). 빈 문자열이면 제목 없는 창(도구/백그라운드).

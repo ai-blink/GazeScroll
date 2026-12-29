@@ -38,8 +38,13 @@ contextBridge.exposeInMainWorld('api', {
   onSetEditMode: (callback: (enabled: boolean) => void) =>
     ipcRenderer.on('set-edit-mode', (_e, enabled) => callback(enabled)),
 
-  onCursor: (callback: (x: number, y: number, pressed: boolean) => void) =>
-    ipcRenderer.on('cursor', (_e, x, y, pressed) => callback(x, y, pressed)),
+  // pressed=지금 눌림, clicked=지난 폴링 뒤 눌린 적 있음(짧은 클릭)
+  onCursor: (callback: (x: number, y: number, pressed: boolean, clicked: boolean) => void) =>
+    ipcRenderer.on('cursor', (_e, x, y, pressed, clicked) => callback(x, y, pressed, clicked)),
+
+  // 숨김·화면 잠금으로 커서 신호가 끊김
+  onCursorLost: (callback: () => void) =>
+    ipcRenderer.on('cursor-lost', () => callback()),
 
   // 붙이기 모드: 대상 창 사각형(오버레이 기준 CSS px)
   onTargetRect: (callback: (x: number, y: number, w: number, h: number) => void) =>
