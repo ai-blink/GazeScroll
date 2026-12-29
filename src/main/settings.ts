@@ -1,8 +1,9 @@
 import { app } from 'electron'
 import { join } from 'path'
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'fs'
+import { readFileSync, existsSync, mkdirSync, renameSync } from 'fs'
 import { resolveDefaultLang, type Lang } from '../shared/i18n'
 import { defaultStack, type Area } from '../shared/layout'
+import { sanitizeSettings, writeFileAtomic } from './settings-core'
 
 export interface ButtonConfig {
   id: string
@@ -107,15 +108,47 @@ export function loadSettings(work: Area): Settings {
   try {
     const p = getSettingsPath()
     if (!existsSync(p)) return defaults
-    return { ...DEFAULT_SETTINGS, ...JSON.parse(readFileSync(p, 'utf-8')) }
-  } catch {
+    const text = readFileSync(p, 'utf-8')
+    let raw: unknown
+    try {
+      raw = JSON.parse(text)
+    } catch (e) {
+      // 깨진 파일은 다음 저장에 덮이지 않게 옆에 남긴다.
+      console.error('settings.json 해석 실패 — settings.broken.json으로 보관:', e)
+      renameSync(p, p.replace(/\.json$/, '.broken.json'))
+      return defaults
+    }
+    // 언어 키가 없는 예전 파일은 지금까지처럼 한국어를 유지한다.
+    return sanitizeSettings(raw, { ...defaults, lang: DEFAULT_SETTINGS.lang })
+  } catch (e) {
+    console.error('loadSettings error:', e)
     return defaults
   }
 }
 
+// 화면에서 받은 값 검증. 잘못된 항목은 현재 설정을 유지한다.
+export function mergeSettings(current: Settings, patch: unknown): Settings {
+  return typeof patch === 'object' && patch !== null ? sanitizeSettings({ ...current, ...patch }, current) : current
+}
+
+// 슬라이더를 끄는 동안 매번 디스크에 쓰지 않도록 잠깐 모았다가 저장한다.
+const SAVE_DELAY_MS = 300
+let saveTimer: ReturnType<typeof setTimeout> | null = null
+let pendingText: string | null = null
+
 export function saveSettings(s: Settings): void {
+  pendingText = JSON.stringify(s, null, 2)
+  if (!saveTimer) saveTimer = setTimeout(flushSettings, SAVE_DELAY_MS)
+}
+
+// 미뤄 둔 저장을 바로 쓴다(종료·로그오프 때도 호출).
+export function flushSettings(): void {
+  if (saveTimer) { clearTimeout(saveTimer); saveTimer = null }
+  if (pendingText === null) return
+  const text = pendingText
+  pendingText = null
   try {
-    writeFileSync(getSettingsPath(), JSON.stringify(s, null, 2), 'utf-8')
+    writeFileAtomic(getSettingsPath(), text)
   } catch (e) {
     console.error('saveSettings error:', e)
   }

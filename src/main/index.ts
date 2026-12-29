@@ -1,7 +1,7 @@
 import { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, globalShortcut, screen, shell } from 'electron'
 import { join } from 'path'
 import { scrollPost, scrollPostTop, scrollInject, refreshScrollTarget, getTargetRect, getCursorScreenPos, keyPress, pollLeftMouse, foregroundExe, exeUnderCursor, releaseScrollTargetUnless, listWindows } from './input'
-import { loadSettings, saveSettings, Settings } from './settings'
+import { loadSettings, saveSettings, flushSettings, mergeSettings, Settings } from './settings'
 import { isFilterPass } from './target-rules'
 import type { ScreenArea } from '../shared/layout'
 import { t } from '../shared/i18n'
@@ -64,6 +64,8 @@ function createOverlay(): void {
 
   overlay.setAlwaysOnTop(true, 'screen-saver')
   overlay.setIgnoreMouseEvents(true, { forward: true })
+
+  overlay.on('session-end', flushSettings)  // 로그오프·종료 때 미뤄 둔 저장을 마친다
 
   // renderer console → main stdout
   overlay.webContents.on('console-message', (_e, level, msg, line, src) => {
@@ -215,7 +217,7 @@ ipcMain.on('key-press', (_e, vk: number, scan: number, scanMode: boolean) => {
 })
 
 ipcMain.on('save-buttons', (_e, buttons) => {
-  settings.buttons = buttons
+  settings = mergeSettings(settings, { buttons })
   saveSettings(settings)
 })
 
@@ -235,7 +237,7 @@ ipcMain.on('open-external', (_e, url: string) => {
 ipcMain.handle('list-windows', () => listWindows())
 
 ipcMain.on('save-settings', (_e, newSettings: Partial<Settings>) => {
-  settings = { ...settings, ...newSettings }
+  settings = mergeSettings(settings, newSettings)
   saveSettings(settings)
   if (filterActive()) releaseScrollTargetUnless(filterAllows)  // 방금 막은 창을 계속 따라가지 않게
   applyTrayLang()  // 언어가 바뀌었을 수 있으니 트레이도 갱신(값 동일하면 무해)
@@ -273,6 +275,7 @@ app.whenReady().then(() => {
 })
 
 app.on('before-quit', () => {
+  flushSettings()
   // 폴링 타이머를 먼저 멈춘다 — 창 파괴 후 타이머가 한 틱 더 돌아 파괴된 객체 접근하는 것 방지
   if (cursorTimer) { clearInterval(cursorTimer); cursorTimer = null }
 })
