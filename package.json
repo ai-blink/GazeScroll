@@ -3,7 +3,7 @@
   "version": "1.2.0",
   "description": "GazeScroll — 창에 붙는 경량 스크롤 리모컨(안구마우스·시선추적 접근성)",
   "author": "BlinkLabs <tia_access@naver.com>",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "repository": {
     "type": "git",
     "url": "https://github.com/ai-blink/GazeScroll.git"

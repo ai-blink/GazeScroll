@@ -1,5 +1,5 @@
 // 다국어 문자열 사전 (main·renderer 공용). 로케일별로 같은 키 집합을 채운다.
-// 기호(⚙ 🔑 ✉ ⏻ ↻ ✓)와 고유명(GazeScroll·MIT·BlinkLabs)은 템플릿에 두고 여기선 텍스트만 번역.
+// 기호(⚙ 🔑 ✉ ⏻ ↻ ✓)와 고유명(GazeScroll·BlinkLabs·라이선스 이름)은 템플릿에 두고 여기선 텍스트만 번역.
 
 export type Lang = 'ko' | 'en' | 'ja' | 'zh-CN' | 'zh-TW' | 'hi' | 'es'
 
@@ -84,7 +84,7 @@ export interface Strings {
   done: string
   contact: string
   maker: string        // 제작자 라벨
-  licenseNote: string  // MIT 라이선스 한 줄 설명
+  licenseNote: string  // 라이선스 한 줄 설명(LICENSE 내용과 맞출 것)
   // 정보(About) 모달
   about: string        // 모달 제목의 "정보"
   homepage: string
@@ -159,7 +159,7 @@ const ko: Strings = {
   done: '편집 완료',
   contact: '문의',
   maker: '제작자',
-  licenseNote: 'MIT 라이선스 — 자유롭게 사용·수정·재배포 가능 (저작권 고지 유지)',
+  licenseNote: '개인·비상업 사용은 무료입니다. 회사·업무 사용, 재배포, 수정은 제작자의 허가가 필요합니다. 자세한 내용은 LICENSE.txt를 보세요.',
   about: '정보',
   homepage: '홈페이지',
   email: '이메일',
@@ -231,7 +231,7 @@ const en: Strings = {
   done: 'Done',
   contact: 'Contact',
   maker: 'Maker',
-  licenseNote: 'MIT License — free to use, modify, and redistribute (keep the copyright notice)',
+  licenseNote: 'Free for personal, non-commercial use. Company or paid work, redistribution, and modification require permission. See LICENSE.txt.',
   about: 'About',
   homepage: 'Homepage',
   email: 'Email',
@@ -303,7 +303,7 @@ const ja: Strings = {
   done: '編集完了',
   contact: '問い合わせ',
   maker: '制作者',
-  licenseNote: 'MITライセンス — 自由に使用・改変・再配布可能（著作権表示を保持）',
+  licenseNote: '個人の非営利目的での使用は無料です。会社・業務での使用、再配布、改変には制作者の許可が必要です。詳細は LICENSE.txt をご覧ください。',
   about: '情報',
   homepage: 'ホームページ',
   email: 'メール',
@@ -375,7 +375,7 @@ const zhCN: Strings = {
   done: '完成编辑',
   contact: '联系',
   maker: '作者',
-  licenseNote: 'MIT 许可证 — 可自由使用、修改、再分发（保留版权声明）',
+  licenseNote: '个人非商业用途免费。公司或工作用途、再分发和修改需获得制作者许可。详见 LICENSE.txt。',
   about: '关于',
   homepage: '主页',
   email: '邮箱',
@@ -447,7 +447,7 @@ const zhTW: Strings = {
   done: '完成編輯',
   contact: '聯絡',
   maker: '作者',
-  licenseNote: 'MIT 授權 — 可自由使用、修改、再散布（保留版權聲明）',
+  licenseNote: '個人非商業用途免費。公司或工作用途、再散布和修改需取得製作者許可。詳見 LICENSE.txt。',
   about: '關於',
   homepage: '首頁',
   email: '電子郵件',
@@ -519,7 +519,7 @@ const hi: Strings = {
   done: 'संपादन पूर्ण',
   contact: 'संपर्क',
   maker: 'निर्माता',
-  licenseNote: 'MIT लाइसेंस — स्वतंत्र रूप से उपयोग, संशोधन और पुनर्वितरण (कॉपीराइट सूचना बनाए रखें)',
+  licenseNote: 'व्यक्तिगत, गैर-व्यावसायिक उपयोग निःशुल्क है। कंपनी या पेशेवर उपयोग, पुनर्वितरण और संशोधन के लिए निर्माता की अनुमति आवश्यक है। विवरण LICENSE.txt में देखें।',
   about: 'जानकारी',
   homepage: 'होमपेज',
   email: 'ईमेल',
@@ -591,7 +591,7 @@ const es: Strings = {
   done: 'Listo',
   contact: 'Contacto',
   maker: 'Autor',
-  licenseNote: 'Licencia MIT — libre uso, modificación y redistribución (conservar el aviso de copyright)',
+  licenseNote: 'Gratis para uso personal y no comercial. El uso en empresas o trabajos, la redistribución y la modificación requieren permiso del autor. Consulte LICENSE.txt.',
   about: 'Información',
   homepage: 'Sitio web',
   email: 'Correo',

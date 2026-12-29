@@ -6,6 +6,11 @@ directories:
 files:
   - out/**/*
   - package.json
+  - LICENSE
+# GazeScroll.exe 옆에서 바로 열어 볼 수 있게 함께 넣는다.
+extraFiles:
+  - from: LICENSE
+    to: LICENSE.txt
 # koffi는 런타임에 네이티브 바인딩(.node)을 dlopen하므로 asar 밖으로 풀어야 로드된다.
 asarUnpack:
   - "**/node_modules/koffi/**"

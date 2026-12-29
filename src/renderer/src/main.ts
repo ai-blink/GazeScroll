@@ -506,7 +506,7 @@ function buildSettingsPanel(): void {
         <span id="sp-ver">GazeScroll</span>
         <button class="sp-contact" id="sp-contact">✉ ${L.contact}</button>
       </div>
-      <div class="sp-copyright">© 2026 BlinkLabs · MIT</div>
+      <div class="sp-copyright">© 2026 BlinkLabs · Personal Use License</div>
     </div>
   `
   document.body.appendChild(panelEl)
@@ -529,7 +529,7 @@ function buildSettingsPanel(): void {
         <div class="am-row"><span class="am-k">${L.email}</span><a class="am-link" id="am-mail" href="#">tia_access@naver.com</a></div>
         <div class="am-row"><span class="am-k">${L.maker}</span><span>BlinkLabs</span></div>
       </div>
-      <div class="am-copy">© 2026 BlinkLabs · MIT License</div>
+      <div class="am-copy">© 2026 BlinkLabs · BlinkLabs Personal Use License</div>
       <div class="am-license">${L.licenseNote}</div>
       <button class="am-ok" id="am-ok">${L.close}</button>
     </div>
