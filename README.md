@@ -76,7 +76,7 @@ No installation is required.
 | **Scroll or trigger a key** | Hover over a button for **700 ms** to trigger it. Keep hovering to repeat scrolling. |
 | **Open settings or move buttons** | Press **Alt+E**, or dwell on the on-screen **🔑 edit button** for three seconds. Select **Finish editing** to save and return to normal mode. |
 | **Show or hide GazeScroll** | Press **Alt+F12**, or click the tray icon. |
-| **Exit** | Trigger the on-screen **⏻ button**, or right-click the tray icon and select Exit. |
+| **Exit** | Hover over the on-screen **⏻ button** for three seconds, or right-click the tray icon and select Exit. |
 
 You can change the interaction method in Settings:
 
@@ -90,7 +90,7 @@ Settings are saved at:
 %APPDATA%\gazescroll\gazescroll\settings.json
 ```
 
-Delete that file to restore the default layout: ▲ and ▼ buttons in the middle of the screen.
+Delete that file to restore the default layout: ▲ and ▼ buttons in the middle of the screen. To reset only the button positions, choose **Reset button positions** on the **Behavior** tab.
 
 ## Settings
 
@@ -153,6 +153,7 @@ The release uses a ZIP target because portable Windows executables cannot reliab
 
 ### Known limitations
 
+- **Multiple monitors:** The buttons appear only on the primary monitor. They cannot follow a window onto another monitor; they stay at the edge of the primary monitor instead.
 - **Click mode in Chromium apps:** Chromium can reject synthetic wheel input while it absorbs the click, so GazeScroll cannot reliably provide both click-through behavior and scrolling in this case. The primary dwell mode works normally.
 - **Elevated apps and protected surfaces:** Windows UIPI may block input sent from a non-elevated overlay. Run GazeScroll as Administrator when necessary.
 
@@ -164,6 +165,7 @@ The release uses a ZIP target because portable Windows executables cannot reliab
 npm install
 npm run dev       # Start electron-vite development mode
 npx tsc --noEmit  # Type-check
+npm test          # Unit tests (opens no windows)
 npm run build     # Production build
 npm run dist      # Create the release ZIP
 ```
