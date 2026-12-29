@@ -1,5 +1,6 @@
 import './style.css'
 import { t, LANGS, type Lang } from '../../shared/i18n'
+import { attachStack, defaultStack, fitButtons, fitPoint, type Point, type ScreenArea } from '../../shared/layout'
 import { PressTracker } from '../../shared/press-tracker'
 import { finalNumber, liveNumber } from '../../shared/number-input'
 
@@ -20,6 +21,8 @@ declare global {
       onSetEditMode: (callback: (enabled: boolean) => void) => void
       onCursor: (callback: (x: number, y: number, pressed: boolean, clicked: boolean) => void) => void
       onCursorLost: (callback: () => void) => void
+      getScreenArea: () => Promise<ScreenArea>
+      onScreenArea: (callback: (area: ScreenArea) => void) => void
       onTargetRect: (callback: (x: number, y: number, w: number, h: number) => void) => void
       onTargetNone: (callback: () => void) => void
       quit: () => void
@@ -406,6 +409,7 @@ function buildSettingsPanel(): void {
             <input type="number" class="sp-num" id="sp-edit-n" min="1000" max="6000" step="250">
           </div>
         </div>
+        <button class="sp-reset sp-wide" id="sp-reset">↺ ${L.resetPositions}</button>
       </div>
     </div>
 
@@ -623,7 +627,7 @@ function buildSettingsPanel(): void {
   panelEl.querySelectorAll<HTMLElement>('.sp-seg[data-group="attach"] button').forEach((b) => {
     b.addEventListener('click', () => {
       s.attachMode = (b.dataset.val === 'on')
-      if (!s.attachMode) restoreButtonPositions()  // 끄면 원래 위치 복원
+      if (!s.attachMode) placeButtons()  // 끄면 원래 위치 복원
       syncMode(); persist()
     })
   })
@@ -763,6 +767,7 @@ function buildSettingsPanel(): void {
   pair('#sp-edit', '#sp-edit-n', 1000, 6000, () => s.editHoldMs, (v) => { s.editHoldMs = v }, false,
     () => editKeyEl?.style.setProperty('--dwell-ms', s.editHoldMs + 'ms'))
 
+  $('#sp-reset').addEventListener('click', () => resetPositions())
   $('.sp-done').addEventListener('click', () => applyEditMode(false))
 
   // 패널 자체를 제목 바(⚙ 설정)로 드래그 이동. right 기준 → left/top 기준으로 전환.
@@ -871,6 +876,21 @@ function applySettings(s: Settings): void {
   document.body.classList.add(s.btnRadius === '50%' ? 'shape-circle' : s.btnRadius === '6px' ? 'shape-square' : 'shape-rounded')
 }
 
+// 🔑·⏻ 위치: 저장된 자리가 있으면 화면 안으로 보정해 쓰고, 없으면 작업 표시줄 위 기본 자리.
+function placeHoldKey(el: HTMLElement, saved: Point | null, side: 'left' | 'right'): void {
+  if (saved && settings && screenArea) {
+    const p = fitPoint(saved, Math.round(settings.btnSize * 0.7), screenArea)
+    el.style.right = el.style.bottom = 'auto'
+    el.style.left = p.x + 'px'
+    el.style.top = p.y + 'px'
+  } else {
+    el.style.top = 'auto'
+    el.style.bottom = 'calc(var(--work-bottom, 48px) + 18px)'
+    el.style.left = side === 'left' ? '20%' : 'auto'
+    el.style.right = side === 'right' ? '20%' : 'auto'
+  }
+}
+
 // 🔑 편집키 버튼: 기본 좌하단. 일반 모드에서 길게 응시하면 편집모드 진입.
 // settings.buttons에 넣지 않으므로 저장/삭제/드래그 대상이 아님(별도 컨트롤).
 function createEditKey(): void {
@@ -879,8 +899,6 @@ function createEditKey(): void {
   el.dataset.id = EDIT_KEY_ID
   el.style.cssText = `
     position: absolute;
-    bottom: 18px;
-    left: 20%;
     width: calc(var(--btn-size, 60px) * 0.7);
     height: calc(var(--btn-size, 60px) * 0.7);
     border-radius: var(--btn-radius, 50%);
@@ -901,12 +919,7 @@ function createEditKey(): void {
     <span class="fill"></span>
     <span class="glyph">🔑</span>
   `
-  // 저장된 위치가 있으면 좌상단 px 기준으로 배치 (기본은 좌하단 bottom/left:20%)
-  if (settings?.editKey) {
-    el.style.bottom = 'auto'
-    el.style.left = settings.editKey.x + 'px'
-    el.style.top = settings.editKey.y + 'px'
-  }
+  placeHoldKey(el, settings?.editKey ?? null, 'left')
 
   // 편집모드에서 드래그 이동(위치는 settings.editKey에 저장)
   let kdrag: { dx: number; dy: number } | null = null
@@ -950,8 +963,6 @@ function createQuitKey(): void {
   el.dataset.id = QUIT_KEY_ID
   el.style.cssText = `
     position: absolute;
-    bottom: 18px;
-    right: 20%;
     width: calc(var(--btn-size, 60px) * 0.7);
     height: calc(var(--btn-size, 60px) * 0.7);
     border-radius: var(--btn-radius, 50%);
@@ -974,13 +985,7 @@ function createQuitKey(): void {
   `
   const cfg: ButtonConfig = { id: QUIT_KEY_ID, glyph: '⏻', label: t(settings?.lang ?? 'ko').trayQuit, x: 0, y: 0, action: 'quit' }
 
-  // 저장된 위치가 있으면 좌상단 px 기준으로 배치 (기본은 우하단 bottom/right:20%)
-  if (settings?.quitKey) {
-    el.style.bottom = 'auto'
-    el.style.right = 'auto'
-    el.style.left = settings.quitKey.x + 'px'
-    el.style.top = settings.quitKey.y + 'px'
-  }
+  placeHoldKey(el, settings?.quitKey ?? null, 'right')
 
   // 편집모드에서 드래그 이동(위치는 settings.quitKey에 저장). 🔑 편집키와 동일 패턴.
   let qdrag: { dx: number; dy: number } | null = null
@@ -1018,52 +1023,60 @@ function createQuitKey(): void {
   quitKeyEl = el
 }
 
-// 붙이기 모드: 대상 창 사각형(오버레이 CSS px)에 스크롤 버튼을 앵커(오른쪽 안쪽, 세로 중앙 스택).
+// ── 버튼 배치 ────────────────────────────────────────────────────────
+let screenArea: ScreenArea | null = null
+const actionButtons = (): Array<{ el: HTMLElement; cfg: ButtonConfig }> =>
+  Array.from(buttons.values()).filter(b => b.cfg.id !== QUIT_KEY_ID)
+
+// 저장된(cfg) 위치에 놓되 화면 밖이면 안으로 당긴다. cfg는 바꾸지 않아 원래 모니터로 돌아가면 제자리.
+function placeButtons(): void {
+  if (!settings || !screenArea) return
+  const acts = actionButtons()
+  const points = fitButtons(acts.map(b => b.cfg), settings.btnSize, screenArea)
+  acts.forEach(({ el }, i) => { el.style.left = points[i].x + 'px'; el.style.top = points[i].y + 'px' })
+}
+
+function applyScreenArea(area: ScreenArea): void {
+  screenArea = area
+  document.documentElement.style.setProperty('--work-bottom', (area.h - area.work.y - area.work.h) + 'px')
+  placeButtons()
+  if (editKeyEl) placeHoldKey(editKeyEl, settings?.editKey ?? null, 'left')
+  if (quitKeyEl) placeHoldKey(quitKeyEl, settings?.quitKey ?? null, 'right')
+}
+window.api.onScreenArea((area) => applyScreenArea(area))
+
+// 설정 패널 '버튼 위치 초기화': ▲▼·🔑·⏻를 모두 기본 자리로.
+function resetPositions(): void {
+  if (!settings || !screenArea) return
+  const acts = actionButtons()
+  defaultStack(acts.length, settings.btnSize, screenArea.work).forEach((p, i) => Object.assign(acts[i].cfg, p))
+  settings.editKey = null
+  settings.quitKey = null
+  applyScreenArea(screenArea)
+  persist()
+}
+
+// 붙이기 모드: 대상 창 사각형(오버레이 CSS px)에 스크롤 버튼을 앵커(안쪽, 세로 스택).
 // 창이 이동/리사이즈되면 main 폴링이 rect를 계속 보내 자동 추종. 편집모드이거나 OFF면 무시.
-function applyAttach(rx: number, ry: number, rw: number, rh: number): void {
-  if (!settings?.attachMode || editMode) return
-  const size = settings.btnSize
-  const gap = 12
-  const inset = 24
-  const acts = Array.from(buttons.values()).filter(b => b.cfg.id !== QUIT_KEY_ID)
-  if (!acts.length) return
-  const totalH = acts.length * size + (acts.length - 1) * gap
-  // 앵커 코드 첫글자=세로(t/중/b), 둘째글자=가로(l/중/r). 대상 창(rx,ry,rw,rh) 기준 안쪽 배치.
-  const a = settings.attachAnchor
-  const isTop = a === 'tl' || a === 't' || a === 'tr'
-  const isBot = a === 'bl' || a === 'b' || a === 'br'
-  const isLeft = a === 'tl' || a === 'l' || a === 'bl'
-  const isRight = a === 'tr' || a === 'r' || a === 'br'
-  const x = isLeft ? rx + inset : isRight ? rx + rw - size - inset : rx + rw / 2 - size / 2
-  let y = isTop ? ry + inset : isBot ? ry + rh - totalH - inset : ry + rh / 2 - totalH / 2
-  for (const { el } of acts) {
-    el.style.left = Math.max(0, Math.round(x)) + 'px'
-    el.style.top = Math.max(0, Math.round(y)) + 'px'
-    y += size + gap
-  }
-}
-window.api.onTargetRect((x, y, w, h) => applyAttach(x, y, w, h))
-
-// 붙이기 해제 시 원래(cfg) 위치로 복원
-function restoreButtonPositions(): void {
-  for (const { el, cfg } of buttons.values()) {
-    if (cfg.id === QUIT_KEY_ID) continue
-    el.style.left = cfg.x + 'px'
-    el.style.top = cfg.y + 'px'
-  }
-}
-
-window.api.onTargetNone(() => { if (settings?.attachMode && !editMode) restoreButtonPositions() })
+window.api.onTargetRect((x, y, w, h) => {
+  if (!settings?.attachMode || editMode || !screenArea) return
+  const acts = actionButtons()
+  const points = attachStack({ x, y, w, h }, settings.attachAnchor, acts.length, settings.btnSize, screenArea)
+  acts.forEach(({ el }, i) => { el.style.left = points[i].x + 'px'; el.style.top = points[i].y + 'px' })
+})
+window.api.onTargetNone(() => { if (settings?.attachMode && !editMode) placeButtons() })
 
 async function init(): Promise<void> {
   try {
     settings = await window.api.getSettings() as Settings
+    const area = await window.api.getScreenArea()
     applySettings(settings)
     for (const cfg of settings.buttons) {
       createButton(cfg)
     }
     createEditKey()
     createQuitKey()
+    applyScreenArea(area)
   } catch (e) {
     console.error('[overlay] init error:', e)
   }

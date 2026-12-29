@@ -46,6 +46,13 @@ contextBridge.exposeInMainWorld('api', {
   onCursorLost: (callback: () => void) =>
     ipcRenderer.on('cursor-lost', () => callback()),
 
+  // 주 모니터 크기·작업 영역(처음 한 번 조회 + 바뀔 때 알림)
+  getScreenArea: (): Promise<unknown> =>
+    ipcRenderer.invoke('get-screen-area'),
+
+  onScreenArea: (callback: (area: unknown) => void) =>
+    ipcRenderer.on('screen-area', (_e, area) => callback(area)),
+
   // 붙이기 모드: 대상 창 사각형(오버레이 기준 CSS px)
   onTargetRect: (callback: (x: number, y: number, w: number, h: number) => void) =>
     ipcRenderer.on('target-rect', (_e, x, y, w, h) => callback(x, y, w, h)),

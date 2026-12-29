@@ -3,6 +3,7 @@ import { join } from 'path'
 import { scrollPost, scrollPostTop, scrollInject, refreshScrollTarget, getTargetRect, getCursorScreenPos, keyPress, pollLeftMouse, foregroundExe, exeUnderCursor, releaseScrollTargetUnless, listWindows } from './input'
 import { loadSettings, saveSettings, Settings } from './settings'
 import { isFilterPass } from './target-rules'
+import type { ScreenArea } from '../shared/layout'
 import { t } from '../shared/i18n'
 
 let overlay: BrowserWindow | null = null
@@ -21,10 +22,27 @@ function readHwndAddr(win: BrowserWindow): bigint {
   }
 }
 
+// 주 모니터 크기와 작업 영역(오버레이 기준 좌표). 버튼을 화면 안·작업 표시줄 밖에 두는 데 쓴다.
+function getScreenArea(): ScreenArea {
+  const { bounds, workArea } = screen.getPrimaryDisplay()
+  return {
+    w: bounds.width,
+    h: bounds.height,
+    work: { x: workArea.x - bounds.x, y: workArea.y - bounds.y, w: workArea.width, h: workArea.height }
+  }
+}
+
+// 해상도·배율·주 모니터·작업 표시줄이 바뀌면 오버레이를 다시 맞추고 renderer가 버튼을 보정하게 한다.
+function syncScreenArea(): void {
+  if (!overlay || overlay.isDestroyed()) return
+  overlay.setBounds(screen.getPrimaryDisplay().bounds)
+  lastSentRect = ''
+  overlay.webContents.send('screen-area', getScreenArea())
+}
+
 function createOverlay(): void {
-  const primaryDisplay = screen.getPrimaryDisplay()
-  const { x, y, width, height } = primaryDisplay.bounds
-  settings = loadSettings(width, height)
+  const { x, y, width, height } = screen.getPrimaryDisplay().bounds
+  settings = loadSettings(getScreenArea().work)
 
   overlay = new BrowserWindow({
     x, y, width, height,
@@ -72,7 +90,7 @@ function createOverlay(): void {
 let cursorTimer: ReturnType<typeof setInterval> | null = null
 // 붙이기 모드 target-rect IPC 중복 억제 캐시 — 대상 창이 안 움직이면 매 틱 renderer로
 // 같은 rect를 보내 버튼 DOM을 재배치하던 낭비를 없앤다. ''로 비우면 다음 틱에 무조건 다시 보낸다
-// (attach 토글·앵커 변경, 편집모드 종료 — renderer는 편집 중 받은 rect를 버린다).
+// (attach 토글·앵커 변경, 편집모드 종료, 화면 변경 — renderer는 편집 중 받은 rect를 버린다).
 let lastSentRect = ''
 
 // 커서를 읽을 수 없게 된 사실(숨김·화면 잠금)을 한 번만 알린다 → renderer가 진행 중인 응시·반복을 멈춘다.
@@ -203,6 +221,8 @@ ipcMain.on('save-buttons', (_e, buttons) => {
 
 ipcMain.handle('get-settings', () => settings)
 
+ipcMain.handle('get-screen-area', () => getScreenArea())
+
 // 앱 버전(package.json → app.getVersion()). 설정 패널 정보 줄 표시용.
 ipcMain.handle('get-version', () => app.getVersion())
 
@@ -241,6 +261,9 @@ ipcMain.on('quit', () => app.quit())
 app.whenReady().then(() => {
   createOverlay()
   createTray()
+  screen.on('display-metrics-changed', syncScreenArea)
+  screen.on('display-added', syncScreenArea)
+  screen.on('display-removed', syncScreenArea)
   globalShortcut.register('Alt+F12', () => toggleOverlay())
   globalShortcut.register('Alt+E', () => {
     editMode = !editMode

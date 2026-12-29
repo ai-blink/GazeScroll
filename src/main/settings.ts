@@ -2,6 +2,7 @@ import { app } from 'electron'
 import { join } from 'path'
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'fs'
 import { resolveDefaultLang, type Lang } from '../shared/i18n'
+import { defaultStack, type Area } from '../shared/layout'
 
 export interface ButtonConfig {
   id: string
@@ -48,14 +49,12 @@ export interface Settings {
   lang: Lang  // UI 언어(ko/en/ja/zh-CN/zh-TW/hi/es). 최초 실행 시 OS 로케일로 자동 감지, 이후 저장된 값 유지.
 }
 
-function computeDefaultButtons(screenWidth: number, screenHeight: number): ButtonConfig[] {
-  const btnSize = 60
-  const gap = 12
-  const x = Math.round(screenWidth * 0.5)  // 화면 가로 중앙
-  const yBase = screenHeight - 60 - btnSize  // 태스크바(~60px) 위 첫 버튼 위치
+// work = 작업 표시줄을 뺀 영역(오버레이 기준)
+function computeDefaultButtons(work: Area): ButtonConfig[] {
+  const [up, down] = defaultStack(2, DEFAULT_SETTINGS.btnSize, work)
   return [
-    { id: 'scroll-up', glyph: '▲', label: '스크롤↑', x, y: yBase - (btnSize + gap), action: 'scroll-up' },
-    { id: 'scroll-down', glyph: '▼', label: '스크롤↓', x, y: yBase, action: 'scroll-down' }
+    { id: 'scroll-up', glyph: '▲', label: '스크롤↑', ...up, action: 'scroll-up' },
+    { id: 'scroll-down', glyph: '▼', label: '스크롤↓', ...down, action: 'scroll-down' }
   ]
 }
 
@@ -99,20 +98,18 @@ function getSettingsPath(): string {
   return join(dir, 'settings.json')
 }
 
-export function loadSettings(screenWidth?: number, screenHeight?: number): Settings {
+export function loadSettings(work: Area): Settings {
+  const defaults: Settings = {
+    ...DEFAULT_SETTINGS,
+    buttons: computeDefaultButtons(work),
+    lang: resolveDefaultLang(app.getLocale())
+  }
   try {
     const p = getSettingsPath()
-    if (!existsSync(p)) {
-      const s = { ...DEFAULT_SETTINGS, lang: resolveDefaultLang(app.getLocale()) }
-      if (screenWidth && screenHeight) s.buttons = computeDefaultButtons(screenWidth, screenHeight)
-      return s
-    }
-    const raw = readFileSync(p, 'utf-8')
-    return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) }
+    if (!existsSync(p)) return defaults
+    return { ...DEFAULT_SETTINGS, ...JSON.parse(readFileSync(p, 'utf-8')) }
   } catch {
-    const s = { ...DEFAULT_SETTINGS, lang: resolveDefaultLang(app.getLocale()) }
-    if (screenWidth && screenHeight) s.buttons = computeDefaultButtons(screenWidth, screenHeight)
-    return s
+    return defaults
   }
 }
 

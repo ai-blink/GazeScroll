@@ -85,6 +85,7 @@ export interface Strings {
   contact: string
   maker: string        // 제작자 라벨
   licenseNote: string  // 라이선스 한 줄 설명(LICENSE 내용과 맞출 것)
+  resetPositions: string // 버튼 위치 초기화
   // 정보(About) 모달
   about: string        // 모달 제목의 "정보"
   homepage: string
@@ -160,6 +161,7 @@ const ko: Strings = {
   contact: '문의',
   maker: '제작자',
   licenseNote: '개인·비상업 사용은 무료입니다. 회사·업무 사용, 재배포, 수정은 제작자의 허가가 필요합니다. 자세한 내용은 LICENSE.txt를 보세요.',
+  resetPositions: '버튼 위치 초기화',
   about: '정보',
   homepage: '홈페이지',
   email: '이메일',
@@ -232,6 +234,7 @@ const en: Strings = {
   contact: 'Contact',
   maker: 'Maker',
   licenseNote: 'Free for personal, non-commercial use. Company or paid work, redistribution, and modification require permission. See LICENSE.txt.',
+  resetPositions: 'Reset button positions',
   about: 'About',
   homepage: 'Homepage',
   email: 'Email',
@@ -304,6 +307,7 @@ const ja: Strings = {
   contact: '問い合わせ',
   maker: '制作者',
   licenseNote: '個人の非営利目的での使用は無料です。会社・業務での使用、再配布、改変には制作者の許可が必要です。詳細は LICENSE.txt をご覧ください。',
+  resetPositions: 'ボタン位置をリセット',
   about: '情報',
   homepage: 'ホームページ',
   email: 'メール',
@@ -376,6 +380,7 @@ const zhCN: Strings = {
   contact: '联系',
   maker: '作者',
   licenseNote: '个人非商业用途免费。公司或工作用途、再分发和修改需获得制作者许可。详见 LICENSE.txt。',
+  resetPositions: '重置按钮位置',
   about: '关于',
   homepage: '主页',
   email: '邮箱',
@@ -448,6 +453,7 @@ const zhTW: Strings = {
   contact: '聯絡',
   maker: '作者',
   licenseNote: '個人非商業用途免費。公司或工作用途、再散布和修改需取得製作者許可。詳見 LICENSE.txt。',
+  resetPositions: '重設按鈕位置',
   about: '關於',
   homepage: '首頁',
   email: '電子郵件',
@@ -520,6 +526,7 @@ const hi: Strings = {
   contact: 'संपर्क',
   maker: 'निर्माता',
   licenseNote: 'व्यक्तिगत, गैर-व्यावसायिक उपयोग निःशुल्क है। कंपनी या पेशेवर उपयोग, पुनर्वितरण और संशोधन के लिए निर्माता की अनुमति आवश्यक है। विवरण LICENSE.txt में देखें।',
+  resetPositions: 'बटन की स्थिति रीसेट करें',
   about: 'जानकारी',
   homepage: 'होमपेज',
   email: 'ईमेल',
@@ -592,6 +599,7 @@ const es: Strings = {
   contact: 'Contacto',
   maker: 'Autor',
   licenseNote: 'Gratis para uso personal y no comercial. El uso en empresas o trabajos, la redistribución y la modificación requieren permiso del autor. Consulte LICENSE.txt.',
+  resetPositions: 'Restablecer posición de los botones',
   about: 'Información',
   homepage: 'Sitio web',
   email: 'Correo',

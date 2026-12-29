@@ -591,6 +591,17 @@ body.edit .rbtn.edit-key { cursor: move; }
 }
 #settings-panel .sp-refresh:hover { background: #334155; }
 
+#settings-panel .sp-reset {
+  min-height: 44px;
+  background: #1e293b;
+  color: #cbd5e1;
+  border: 1px solid #334155;
+  border-radius: 7px;
+  cursor: pointer;
+  font-size: 13px;
+}
+#settings-panel .sp-reset:hover { background: #334155; }
+
 #settings-panel .sp-done {
   width: 100%;
   margin-top: 4px;
