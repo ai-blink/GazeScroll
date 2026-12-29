@@ -187,6 +187,15 @@ function toggleOverlay(): void {
   }
 }
 
+// 이미 실행 중인데 다시 실행했을 때: 새로 띄우지 않고 기존 오버레이를 보여 준다.
+function showExisting(): void {
+  if (!overlay || overlay.isDestroyed()) return
+  if (!visible) pollLeftMouse()
+  visible = true
+  overlay.showInactive()
+  overlay.moveTop()
+}
+
 ipcMain.on('set-ignore-mouse', (_e, ignore: boolean) => {
   overlay?.setIgnoreMouseEvents(ignore, { forward: true })
 })
@@ -260,19 +269,25 @@ ipcMain.on('set-edit-mode', (_e, enabled: boolean) => {
 
 ipcMain.on('quit', () => app.quit())
 
-app.whenReady().then(() => {
-  createOverlay()
-  createTray()
-  screen.on('display-metrics-changed', syncScreenArea)
-  screen.on('display-added', syncScreenArea)
-  screen.on('display-removed', syncScreenArea)
-  globalShortcut.register('Alt+F12', () => toggleOverlay())
-  globalShortcut.register('Alt+E', () => {
-    editMode = !editMode
-    overlay?.webContents.send('set-edit-mode', editMode)
-    if (!editMode) overlay?.setIgnoreMouseEvents(true, { forward: true })
+// 두 개가 뜨면 버튼이 겹치고 휠이 두 번 나가므로 하나만 실행한다.
+if (!app.requestSingleInstanceLock()) {
+  app.quit()
+} else {
+  app.on('second-instance', showExisting)
+  app.whenReady().then(() => {
+    createOverlay()
+    createTray()
+    screen.on('display-metrics-changed', syncScreenArea)
+    screen.on('display-added', syncScreenArea)
+    screen.on('display-removed', syncScreenArea)
+    globalShortcut.register('Alt+F12', () => toggleOverlay())
+    globalShortcut.register('Alt+E', () => {
+      editMode = !editMode
+      overlay?.webContents.send('set-edit-mode', editMode)
+      if (!editMode) overlay?.setIgnoreMouseEvents(true, { forward: true })
+    })
   })
-})
+}
 
 app.on('before-quit', () => {
   flushSettings()
@@ -281,7 +296,8 @@ app.on('before-quit', () => {
 })
 
 app.on('will-quit', () => {
-  globalShortcut.unregisterAll()
+  // 이미 실행 중이라 바로 끝나는 두 번째 프로세스는 준비 전이라 이 API를 쓸 수 없다
+  if (app.isReady()) globalShortcut.unregisterAll()
 })
 
 app.on('window-all-closed', () => {
