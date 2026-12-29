@@ -21,6 +21,7 @@ declare global {
       onCursor: (callback: (x: number, y: number, pressed: boolean, clicked: boolean) => void) => void
       onCursorLost: (callback: () => void) => void
       onTargetRect: (callback: (x: number, y: number, w: number, h: number) => void) => void
+      onTargetNone: (callback: () => void) => void
       quit: () => void
     }
   }
@@ -1051,6 +1052,8 @@ function restoreButtonPositions(): void {
     el.style.top = cfg.y + 'px'
   }
 }
+
+window.api.onTargetNone(() => { if (settings?.attachMode && !editMode) restoreButtonPositions() })
 
 async function init(): Promise<void> {
   try {

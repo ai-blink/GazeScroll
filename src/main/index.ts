@@ -1,7 +1,8 @@
 import { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, globalShortcut, screen, shell } from 'electron'
 import { join } from 'path'
-import { scrollPost, scrollPostTop, scrollInject, refreshScrollTarget, getTargetRect, getCursorScreenPos, keyPress, pollLeftMouse, foregroundExe, listWindows, setFilterGate } from './input'
+import { scrollPost, scrollPostTop, scrollInject, refreshScrollTarget, getTargetRect, getCursorScreenPos, keyPress, pollLeftMouse, foregroundExe, exeUnderCursor, releaseScrollTargetUnless, listWindows } from './input'
 import { loadSettings, saveSettings, Settings } from './settings'
+import { isFilterPass } from './target-rules'
 import { t } from '../shared/i18n'
 
 let overlay: BrowserWindow | null = null
@@ -70,8 +71,9 @@ function createOverlay(): void {
 // 오지 않으므로 — AltController 방식). renderer는 이 좌표로 버튼 hover/dwell을 판정한다.
 let cursorTimer: ReturnType<typeof setInterval> | null = null
 // 붙이기 모드 target-rect IPC 중복 억제 캐시 — 대상 창이 안 움직이면 매 틱 renderer로
-// 같은 rect를 보내 버튼 DOM을 재배치하던 낭비를 없앤다. attachMode 토글 시 리셋(아래 save-settings).
-let lastSentRect = { x: NaN, y: NaN, w: NaN, h: NaN }
+// 같은 rect를 보내 버튼 DOM을 재배치하던 낭비를 없앤다. ''로 비우면 다음 틱에 무조건 다시 보낸다
+// (attach 토글·앵커 변경, 편집모드 종료 — renderer는 편집 중 받은 rect를 버린다).
+let lastSentRect = ''
 
 // 커서를 읽을 수 없게 된 사실(숨김·화면 잠금)을 한 번만 알린다 → renderer가 진행 중인 응시·반복을 멈춘다.
 let cursorLost = false
@@ -80,6 +82,10 @@ function sendCursorLost(): void {
   cursorLost = true
   overlay.webContents.send('cursor-lost')
 }
+
+// 창 필터 판정. 필터가 꺼져 있으면 exe 조회 없이 통과.
+const filterActive = (): boolean => settings.attachFilterMode !== 'all' && settings.attachAllow.length > 0
+const filterAllows = (exe: string): boolean => isFilterPass(settings.attachFilterMode, settings.attachAllow, exe)
 
 function startCursorPolling(): void {
   if (cursorTimer) return
@@ -96,17 +102,7 @@ function startCursorPolling(): void {
     //   all  : 필터 없이 모든 창 추종(기본)
     //   allow: 목록에 있는 창에서만 추종(목록 비면 전체 허용 = all과 동일)
     //   block: 목록에 있는 창만 제외하고 나머지 추종
-    // pass는 매 틱(누름 여부 무관) 계산해 setFilterGate로 넘긴다 — lockedTargetHwnd가 없을 때
-    // (최초 실행 직후·대상 창 종료로 리셋된 직후) scrollTargetHwnd()가 필터 우회하고 현재
-    // 포그라운드로 폴백하던 버그 수정. refreshScrollTarget(lock 갱신) 자체는 기존대로 안 눌렸을 때만.
-    const mode = settings.attachFilterMode
-    let pass = true
-    if (mode !== 'all' && settings.attachAllow.length > 0) {
-      const inList = settings.attachAllow.includes(foregroundExe())
-      pass = mode === 'block' ? !inList : inList
-    }
-    setFilterGate(pass)
-    if (!mouse.down && pass) refreshScrollTarget(overlayHwndAddr)
+    if (!mouse.down && (!filterActive() || filterAllows(foregroundExe()))) refreshScrollTarget(overlayHwndAddr)
     const p = getCursorScreenPos()
     if (!p) { sendCursorLost(); return }
     cursorLost = false
@@ -123,10 +119,15 @@ function startCursorPolling(): void {
         const br = screen.screenToDipPoint({ x: r.right, y: r.bottom })
         const rx = Math.round(tl.x - b.x), ry = Math.round(tl.y - b.y)
         const rw = Math.round(br.x - tl.x), rh = Math.round(br.y - tl.y)
-        if (rx !== lastSentRect.x || ry !== lastSentRect.y || rw !== lastSentRect.w || rh !== lastSentRect.h) {
-          lastSentRect = { x: rx, y: ry, w: rw, h: rh }
+        const key = `${rx},${ry},${rw},${rh}`
+        if (key !== lastSentRect) {
+          lastSentRect = key
           overlay.webContents.send('target-rect', rx, ry, rw, rh)
         }
+      } else if (lastSentRect !== 'none') {
+        // 따라갈 창이 없음(필터에 막힘·최소화·닫힘) → 저장된 위치로 되돌린다.
+        lastSentRect = 'none'
+        overlay.webContents.send('target-none')
       }
     }
   }, 50)
@@ -183,7 +184,8 @@ ipcMain.on('scroll', (_e, dir: 'up' | 'down', _sx: number, _sy: number) => {
       scrollPost(dir, overlayHwndAddr, clicks)
       break
     case 'inject':
-      scrollInject(dir, clicks)
+      // 실제 휠은 커서 아래 창으로 가므로 그 창이 필터에 막혀 있으면 보내지 않는다.
+      if (!filterActive() || filterAllows(exeUnderCursor())) scrollInject(dir, clicks)
       break
     default: // 'post'
       scrollPostTop(dir, overlayHwndAddr, clicks)
@@ -215,14 +217,16 @@ ipcMain.handle('list-windows', () => listWindows())
 ipcMain.on('save-settings', (_e, newSettings: Partial<Settings>) => {
   settings = { ...settings, ...newSettings }
   saveSettings(settings)
+  if (filterActive()) releaseScrollTargetUnless(filterAllows)  // 방금 막은 창을 계속 따라가지 않게
   applyTrayLang()  // 언어가 바뀌었을 수 있으니 트레이도 갱신(값 동일하면 무해)
-  lastSentRect = { x: NaN, y: NaN, w: NaN, h: NaN }  // attach 토글·앵커 변경 시 다음 폴링에서 무조건 재전송
+  lastSentRect = ''  // attach 토글·앵커 변경 시 다음 폴링에서 무조건 재전송
 })
 
 ipcMain.on('toggle-overlay', () => toggleOverlay())
 
 ipcMain.on('set-edit-mode', (_e, enabled: boolean) => {
   editMode = enabled
+  if (!enabled) lastSentRect = ''  // 편집 중 보낸 rect는 버려졌으므로 다시 보내 붙이기를 적용한다
   // 편집모드여도 창 전체를 막지 않는다. 항상 클릭스루+forward 유지 →
   // renderer가 커서가 UI(버튼·패널) 위일 때만 setIgnore(false)로 토글한다.
   // (전체를 false로 막으면 화면 전역에서 다른 앱 클릭이 차단됨)

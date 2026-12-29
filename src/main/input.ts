@@ -9,6 +9,8 @@
 // 경로는 설정(scrollMethod)에서 사용자가 직접 고른다(자동 클래스 분기는 D-026에서 제거됨).
 // 키 합성(PgDn 등)은 SendInput 키보드.
 
+import { isShellClass } from './target-rules'
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let koffiRef: any = null
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -28,6 +30,10 @@ let fnGetClassNameW: ((hwnd: unknown, buf: Buffer, max: number) => number) | nul
 let fnGetCursorPos: ((pt: any) => boolean) | null = null
 let fnGetAsyncKeyState: ((vKey: number) => number) | null = null
 let fnIsWindow: ((hwnd: unknown) => boolean) | null = null
+let fnIsIconic: ((hwnd: unknown) => boolean) | null = null
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+let fnWindowFromPoint: ((pt: any) => any) | null = null
+let fnGetAncestor: ((hwnd: unknown, flags: number) => unknown) | null = null
 // 붙일 창 목록(EnumWindows) + exe명 조회용
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let kernel32: any = null
@@ -52,6 +58,7 @@ const KEYEVENTF_SCANCODE = 0x0008
 const KEYEVENTF_KEYUP = 0x0002
 const INPUT_SIZE = 40 // sizeof(INPUT) on 64-bit Windows
 const CWP_SKIPINVISIBLE = 0x0001
+const GA_ROOT = 2
 
 function init(): boolean {
   if (user32) return true
@@ -72,6 +79,9 @@ function init(): boolean {
     fnGetCursorPos = user32.func('GetCursorPos', 'bool', [koffi.out(koffi.pointer(POINT))])
     fnGetAsyncKeyState = user32.func('GetAsyncKeyState', 'int16', ['int'])
     fnIsWindow = user32.func('IsWindow', 'bool', ['void *'])
+    fnIsIconic = user32.func('IsIconic', 'bool', ['void *'])
+    fnWindowFromPoint = user32.func('WindowFromPoint', 'void *', [POINT])
+    fnGetAncestor = user32.func('GetAncestor', 'void *', ['void *', 'uint32'])
     // 붙일 창 목록: EnumWindows 콜백 + 창 가시성/제목/프로세스 조회, exe명은 kernel32 경유
     kernel32 = koffi.load('kernel32.dll')
     WNDENUMPROC = koffi.proto('bool WndEnumProc(void *hwnd, intptr_t lparam)')
@@ -168,6 +178,15 @@ export function foregroundExe(): string {
   return exe
 }
 
+// 커서 아래 top-level 창의 exe명(소문자). 실제 물리휠은 커서 아래 창으로 가므로 필터도 그 창으로 판정한다.
+// 오버레이는 클릭스루라 휠과 마찬가지로 WindowFromPoint도 그 뒤의 창을 돌려준다.
+export function exeUnderCursor(): string {
+  const pt = getCursorScreenPos()
+  if (!pt || !fnWindowFromPoint || !fnGetAncestor) return ''
+  const hwnd = fnWindowFromPoint(pt)
+  return hwnd ? exeOf(fnGetAncestor(hwnd, GA_ROOT) || hwnd) : ''
+}
+
 // 보이는 top-level 창 목록(제목 있는 것만). exe명 기준 중복 제거(앱 1개=1행).
 // 붙일 창 허용 목록 UI가 체크리스트로 보여준다.
 export function listWindows(): Array<{ title: string; className: string; exe: string }> {
@@ -202,16 +221,7 @@ export function listWindows(): Array<{ title: string; className: string; exe: st
 // post/child 스크롤은 그 기억된 창에 보낸다(클릭이 잠깐 튀어도 직전 작업 창 유지).
 let lockedTargetHwnd: unknown = null
 
-// 창 필터(attachFilterMode allow/block) 게이트. lockedTargetHwnd가 없을 때(최초 실행 직후,
-// 또는 IsWindow 검사로 리셋된 직후) scrollTargetHwnd()가 GetForegroundWindow로 무조건 폴백하던
-// 버그 수정용 — 그 폴백이 필터를 우회해 차단 대상 창에도 스크롤/붙이기가 적용됐다.
-// index.ts가 매 폴링 틱 settings.attachFilterMode 판정 결과로 갱신한다(input.ts는 electron·
-// settings를 모르므로 boolean 게이트만 받는다 — 계층 경계 유지).
-let foregroundFallbackBlocked = false
-export function setFilterGate(pass: boolean): void {
-  foregroundFallbackBlocked = !pass
-}
-
+// 포그라운드 창을 스크롤 대상으로 기억한다. 호출 여부(창 필터)는 index.ts가 정한다.
 export function refreshScrollTarget(excludeAddr: bigint = 0n): void {
   if (!init() || !fnGetForegroundWindow || !koffiRef) return
   const hwnd = fnGetForegroundWindow()
@@ -219,26 +229,29 @@ export function refreshScrollTarget(excludeAddr: bigint = 0n): void {
   const addr = BigInt(koffiRef.address(hwnd))
   if (addr === 0n) return
   if (excludeAddr && addr === excludeAddr) return // 오버레이가 포그라운드면 갱신 안 함(직전 타깃 유지)
+  if (isShellClass(classNameOf(hwnd))) return // 작업 표시줄·바탕화면이 앞에 와도 직전 타깃 유지
   lockedTargetHwnd = hwnd
 }
 
-// 스크롤을 보낼 대상 창: lock된 창 우선, 없으면 현재 포그라운드.
-// lock된 창이 이미 닫혔으면(장시간 상주 중 대상 앱 종료·HWND 재사용) IsWindow로 걸러
-// 리셋하고 포그라운드로 폴백한다 — stale HWND에 스크롤/rect 조회하는 오작동 방지.
+// 창 필터가 바뀌었을 때: 기억해 둔 대상이 더는 허용되지 않으면 놓는다.
+export function releaseScrollTargetUnless(allows: (exe: string) => boolean): void {
+  if (lockedTargetHwnd && !allows(exeOf(lockedTargetHwnd))) lockedTargetHwnd = null
+}
+
+// 스크롤을 보낼 대상 창 = lock된 창. 닫힌 창(HWND)은 IsWindow로 걸러 리셋한다.
+// 현재 포그라운드로 폴백하지 않는다 — 허용된 창이면 다음 폴링(50ms)에 lock되고, 폴백하면
+// 필터에 막힌 창·작업 표시줄·오버레이 자신이 대상이 된다.
 function scrollTargetHwnd(): unknown {
-  if (lockedTargetHwnd) {
-    if (!fnIsWindow || fnIsWindow(lockedTargetHwnd)) return lockedTargetHwnd
-    lockedTargetHwnd = null
-  }
-  if (foregroundFallbackBlocked) return null // 현재 포그라운드가 필터에 막힘 — 대상 없음으로 처리
-  return fnGetForegroundWindow ? fnGetForegroundWindow() : null
+  if (lockedTargetHwnd && fnIsWindow && !fnIsWindow(lockedTargetHwnd)) lockedTargetHwnd = null
+  return lockedTargetHwnd
 }
 
 // lock된(=추종할) 대상 창의 스크린 사각형(물리 픽셀). 붙이기 모드에서 리모컨을 이 창에 앵커.
+// 최소화된 창은 좌표가 화면 밖(-32000)이라 대상 없음으로 본다.
 export function getTargetRect(): { left: number; top: number; right: number; bottom: number } | null {
   if (!init() || !fnGetWindowRect) return null
   const hwnd = scrollTargetHwnd()
-  if (!hwnd) return null
+  if (!hwnd || (fnIsIconic && fnIsIconic(hwnd))) return null
   const rect = { left: 0, top: 0, right: 0, bottom: 0 }
   if (!fnGetWindowRect(hwnd, rect)) return null
   return rect

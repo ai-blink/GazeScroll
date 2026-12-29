@@ -50,5 +50,9 @@ contextBridge.exposeInMainWorld('api', {
   onTargetRect: (callback: (x: number, y: number, w: number, h: number) => void) =>
     ipcRenderer.on('target-rect', (_e, x, y, w, h) => callback(x, y, w, h)),
 
+  // 붙이기 모드: 따라갈 창이 없음
+  onTargetNone: (callback: () => void) =>
+    ipcRenderer.on('target-none', () => callback()),
+
   quit: () => ipcRenderer.send('quit'),
 })
