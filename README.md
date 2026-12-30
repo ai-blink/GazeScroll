@@ -17,7 +17,7 @@
 
 ## What is GazeScroll?
 
-GazeScroll places a small floating control on your screen. Hover the mouse pointer over its ▲ or ▼ button for a moment, and the application you are using scrolls automatically.
+GazeScroll places a small floating control on your screen. Hover the mouse pointer over its ▲ or ▼ button for a moment, and the application behind the button scrolls automatically.
 
 It is a transparent, click-through overlay, so it can work above Chrome, Notepad, terminals, KakaoTalk, and many other Windows applications without blocking them or taking focus away.
 
@@ -25,7 +25,7 @@ No mouse wheel. No physical click.
 
 ## Who is it for?
 
-- **People who have difficulty using a mouse wheel, keyboard, or physical mouse controls** — including people using eye-tracking input, gaze mice, or other accessibility devices. GazeScroll lets you scroll and trigger keys using pointer movement alone.
+- **People who have difficulty using a mouse wheel, keyboard, or physical mouse controls** — including people using eye-tracking input, gaze mice, or other accessibility devices. GazeScroll lets you scroll using pointer movement alone.
 - **People who scroll repeatedly while working** — it can reduce repeated wheel and click actions during long sessions with documents, websites, and other scrollable content.
 
 ## Why is it intentionally simple?
@@ -47,17 +47,17 @@ GazeScroll aims to offer a lighter, more direct alternative to complex accessibi
 ## Features
 
 - **Hover-to-scroll** — hold the pointer over a button for a configurable dwell time to scroll. Physical clicking is not required.
-- **Click mode** — available when you prefer an immediate action.
-- **Attach to a window** — the button group can follow a target window as it moves or resizes. Choose from eight anchor positions.
-- **Window allow list** — attach only to selected applications, or leave the list empty to allow all windows.
-- **Custom appearance** — button size, circle/rounded/square shapes, four dwell-indicator styles, seven color palettes, borders, and opacity.
+- **Click mode** — available when you prefer an immediate action. The click also reaches the window behind the button.
+- **Attach to a window** — when turned on, the button group follows a target window as it moves or resizes. Choose from eight anchor positions. Off by default.
+- **Window filter** — work in all windows, only in selected applications, or in all except selected applications. An empty list means all windows.
+- **Custom appearance** — button size, circle/rounded/square shapes, four dwell-indicator styles, seven colors each for the background, gauge, text, and border, border width, and opacity.
 - **Seven interface languages** — Korean, English, Japanese, Simplified Chinese, Traditional Chinese, Hindi, and Spanish.
-- **Does not interrupt your work** — stays in the system tray, remains on top, and does not steal focus or foreground status from the application you are using.
+- **Does not interrupt your work** — stays in the system tray and on top without taking focus from the application you are using. Only edit mode takes keyboard focus, so that you can type numbers in the settings.
 
 ## Requirements
 
 - Windows 11
-- Administrator privileges may be needed when scrolling protected or elevated applications, such as some phone remote-control tools.
+- Administrator rights. `GazeScroll.exe` always starts as administrator so that it can also scroll elevated applications, such as some phone remote-control tools. Depending on your Windows settings, an approval prompt (UAC) appears each time it starts.
 
 ## Installation
 
@@ -67,21 +67,21 @@ GazeScroll aims to offer a lighter, more direct alternative to complex accessibi
 
 No installation is required.
 
-> To scroll protected or elevated windows, run GazeScroll as Administrator. See [How it works](#how-it-works) for details.
+> If the administrator approval prompt appears, approve it. You do not need to choose “Run as administrator” yourself. See [How it works](#how-it-works) for details.
 
 ## How to use it
 
 | What you want to do | How |
 | --- | --- |
-| **Scroll or trigger a key** | Hover over a button for **700 ms** to trigger it. Keep hovering to repeat scrolling. |
-| **Open settings or move buttons** | Press **Alt+E**, or dwell on the on-screen **🔑 edit button** for three seconds. Select **Finish editing** to save and return to normal mode. |
+| **Scroll** | Hover over a button for **700 ms** (default) to trigger it. Keep hovering to repeat scrolling. |
+| **Open settings or move buttons** | Press **Alt+E**, or hover over the on-screen **🔑 edit button** for three seconds (default). Changes are saved as you make them. Select **Done** to return to normal mode. |
 | **Show or hide GazeScroll** | Press **Alt+F12**, or click the tray icon. |
-| **Exit** | Hover over the on-screen **⏻ button** for three seconds, or right-click the tray icon and select Exit. |
+| **Exit** | Hover over the on-screen **⏻ button** for three seconds, or right-click the tray icon and select **Quit**. In click mode, 🔑 and ⏻ also work by hovering, not clicking. |
 
 You can change the interaction method in Settings:
 
 - **Dwell** or **Click**
-- **Single action** or **Repeat**
+- **Single** or **Repeat**
 - Scroll delivery method and dwell duration
 
 Settings are saved at:
@@ -90,15 +90,15 @@ Settings are saved at:
 %APPDATA%\gazescroll\gazescroll\settings.json
 ```
 
-Delete that file to restore the default layout: ▲ and ▼ buttons in the middle of the screen. To reset only the button positions, choose **Reset button positions** on the **Behavior** tab.
+To restore every setting to its default, quit GazeScroll and delete this file. The ▲ and ▼ buttons return to the bottom center of the screen. To reset only the button positions, choose **Reset button positions** on the **Behavior** tab.
 
 ## Settings
 
 Open Edit mode to access three settings tabs:
 
-- **Behavior** — dwell/click mode, single/repeat behavior, scroll method (`Auto`, `Chrome-style`, `Classic`, or `Real wheel`), and dwell duration.
-- **Appearance** — UI language, button size and shape, dwell indicator style, color palette, border, and opacity.
-- **Attach to window** — turn attachment on or off, select an eight-way anchor position, and manage the allowed-window list.
+- **Behavior** — `Dwell`/`Click`, `Single`/`Repeat`, scroll method (`Real wheel` by default, `Chrome`, or `Classic`), dwell time, repeat interval, scroll amount, the hover time for 🔑, and button position reset.
+- **Style** — UI language, button size and shape, dwell indicator style, colors, border, and opacity.
+- **Attach** — turn attachment on or off, select an eight-way anchor position, and choose the window filter (`All`, `Allow`, or `Block`) and its application list.
 
 The **✉ Contact** button opens an About dialog with app details, author information, license information, and contact details.
 
@@ -107,25 +107,25 @@ The **✉ Contact** button opens an About dialog with app details, author inform
 
 ### Different applications receive scroll input differently
 
-Global scrolling is not one-size-fits-all. GazeScroll selects a delivery method based on the target window class.
+Global scrolling is not one-size-fits-all. GazeScroll does not detect the type of application. You choose one of three methods in the settings; if an application does not scroll, try another method.
 
 | Method | Best for | Implementation |
 | --- | --- | --- |
-| **Post** | Chromium applications such as Chrome, Edge, and Electron apps | Sends `WM_MOUSEWHEEL` with `PostMessage` to the top-level window |
-| **Child** | Classic Win32 apps such as Notepad, terminals, and KakaoTalk | Sends `WM_MOUSEWHEEL` to the deepest child control |
-| **Inject** | Apps that ignore posted messages, including phone remote-control apps | Sends a real OS wheel event with `SendInput` |
-| **Auto** (default) | Most applications | Uses `Post` for `Chrome_WidgetWin*`; otherwise uses `Child` |
+| **Real wheel** (default) | Most applications, including phone remote-control apps | Sends a real OS wheel event with `SendInput` to the window under the pointer |
+| **Chrome** | Chromium applications such as Chrome, Edge, and Electron apps | Sends `WM_MOUSEWHEEL` with `PostMessage` to the top-level window |
+| **Classic** | Classic Win32 apps such as Notepad, terminals, and KakaoTalk | Sends `WM_MOUSEWHEEL` with `PostMessage` to the deepest child control |
 
 - Chromium applications generally ignore a synthetic wheel message sent to a child control, but accept it on the top-level window.
 - Classic Win32 applications often process scroll messages in their deepest child control.
-- `Inject` does not move the pointer. Because the overlay is click-through, the GazeScroll button must be positioned over the target window’s content. Window attachment keeps it there automatically.
-- GazeScroll remembers the last non-overlay foreground window as its scroll target and freezes target updates while the left mouse button is held.
+- `Real wheel` does not move the pointer. Because the overlay is click-through, the GazeScroll button must be positioned over the target window’s content. Window attachment, when turned on, keeps it there automatically.
+- `Chrome` and `Classic` send to the last foreground window GazeScroll remembered, wherever the button is. The overlay itself, the taskbar, and the desktop are not remembered, and the target does not change while the left mouse button is held.
+- The window filter applies to all three methods. `Real wheel` checks the window under the pointer.
 
 ### Hover detection
 
-The overlay must stay click-through so wheel input reaches the app below it. Since a non-focusable Electron window cannot rely on normal mouse-move events, GazeScroll polls the global cursor position every 50 ms and performs hover/dwell detection from that position.
+Outside edit mode, the overlay stays click-through so wheel input reaches the app below it. Since a non-focusable Electron window cannot rely on normal mouse-move events, GazeScroll polls the global cursor position every 50 ms and performs hover/dwell detection from that position.
 
-The window uses `focusable: false` and `showInactive()`, so it does not steal focus or foreground status.
+The window starts with `focusable: false` and `showInactive()`, so it does not take focus or foreground status. It becomes focusable only in edit mode, to accept number input.
 
 ### Project structure
 
@@ -133,11 +133,16 @@ The window uses `focusable: false` and `showInactive()`, so it does not steal fo
 src/
   main/index.ts             Overlay window, tray, global shortcuts, IPC, cursor and target-window polling
   main/input.ts             koffi Win32 FFI: scrolling, key input, cursor reads, window enumeration
+  main/target-rules.ts      Target-window rules (filter, taskbar, and desktop)
   main/settings.ts          Settings types, defaults, loading, and saving
+  main/settings-core.ts     Settings validation and safe file writing
   preload/index.ts          contextBridge IPC API (window.api)
   renderer/src/main.ts      Button UI, dwell/click detection, attachment, settings panel, About dialog
   renderer/src/style.css    Button, gauge, panel, and visual styles
   shared/i18n.ts            Shared localization dictionary for main and renderer
+  shared/layout.ts          Button placement calculations
+  shared/press-tracker.ts   Click detection for click mode
+  shared/number-input.ts    Number-field parsing for the settings panel
 ```
 
 The renderer never imports main-process modules directly. It communicates only through the preload `window.api` IPC bridge. `input.ts` remains pure Win32 FFI code without Electron dependencies.
@@ -154,8 +159,9 @@ The release uses a ZIP target because portable Windows executables cannot reliab
 ### Known limitations
 
 - **Multiple monitors:** The buttons appear only on the primary monitor. They cannot follow a window onto another monitor; they stay at the edge of the primary monitor instead.
-- **Click mode in Chromium apps:** Chromium can reject synthetic wheel input while it absorbs the click, so GazeScroll cannot reliably provide both click-through behavior and scrolling in this case. The primary dwell mode works normally.
-- **Elevated apps and protected surfaces:** Windows UIPI may block input sent from a non-elevated overlay. Run GazeScroll as Administrator when necessary.
+- **Click mode in Chromium apps:** Chromium can reject synthetic wheel input while it handles the click, so GazeScroll cannot reliably provide both click-through behavior and scrolling in this case. The primary dwell mode works normally.
+- **Lock screen and administrator approval prompt:** When Windows does not let GazeScroll read the pointer position, as on these screens, dwelling and scrolling stop until you return.
+- **Development mode:** `npm run dev` does not request administrator rights. Unless you start it from an elevated terminal, Windows UIPI may block input to elevated apps.
 
 </details>
 
