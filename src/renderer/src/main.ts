@@ -336,13 +336,43 @@ function createButton(cfg: ButtonConfig): HTMLElement {
 
 // ── 설정 패널 (편집모드에서만 표시. 편집모드는 오버레이가 클릭 가능) ──────────
 let panelEl: HTMLElement | null = null
+let panelPos: Point | null = null  // 끌어 옮긴 자리(없으면 CSS 기본 자리)
 
 function persist(): void {
   if (settings) window.api.saveSettings(settings)
 }
 
+const PANEL_TOP = 70      // style.css의 #settings-panel top과 같은 값
+const PANEL_EDGE = 8      // 화면 가장자리와 띄우는 간격
+const PANEL_MIN_H = 480   // 아래로 끌어 옮겨도 이만큼은 보이게 위로 당긴다
+
+// 설정 창을 작업 영역 안에 맞춘다. 다 들어가면 원래 모습 그대로, 넘치면 탭 내용만 스크롤된다.
+// (제목·탭·편집 완료·버전은 스크롤 밖이라 늘 보인다)
+function fitPanel(): void {
+  if (!panelEl || !screenArea || panelEl.style.display === 'none') return
+  const { work } = screenArea
+  const body = panelEl.querySelector('.sp-body') as HTMLElement
+  const bottom = work.y + work.h - PANEL_EDGE
+  const top = Math.max(work.y, Math.min(panelPos?.y ?? PANEL_TOP, bottom - PANEL_MIN_H))
+  panelEl.style.top = top + 'px'
+  if (panelPos) {
+    const left = Math.max(work.x, Math.min(panelPos.x, work.x + work.w - panelEl.offsetWidth))
+    panelEl.style.right = 'auto'
+    panelEl.style.left = left + 'px'
+  }
+  const scrolled = body.scrollTop
+  panelEl.classList.remove('compact')
+  body.style.maxHeight = ''
+  const over = top + panelEl.offsetHeight - bottom
+  if (over <= 0) return
+  body.style.maxHeight = (body.offsetHeight - over) + 'px'
+  panelEl.classList.add('compact')
+  body.scrollTop = scrolled
+}
+
 function buildSettingsPanel(): void {
   if (panelEl || !settings) return
+  panelPos = null
   const s = settings
   const L = t(s.lang)  // 현재 언어 문자열 세트. 언어 변경 시 패널을 재생성해 재번역한다.
   const langSeg = LANGS.map((l) =>
@@ -357,6 +387,7 @@ function buildSettingsPanel(): void {
       <button class="sp-tab" data-tab="attach">${L.tabAttach}</button>
     </div>
 
+    <div class="sp-body">
     <div class="sp-pane active" data-pane="behavior">
       <div class="sp-grid">
         <div class="sp-row sp-wide">
@@ -509,6 +540,8 @@ function buildSettingsPanel(): void {
       </div>
     </div>
 
+    </div>
+
     <button class="sp-done">${L.done}</button>
     <div class="sp-about">
       <div class="sp-about-row">
@@ -565,6 +598,8 @@ function buildSettingsPanel(): void {
       const name = tab.dataset.tab
       panelEl!.querySelectorAll<HTMLElement>('.sp-tab').forEach((t) => t.classList.toggle('active', t === tab))
       panelEl!.querySelectorAll<HTMLElement>('.sp-pane').forEach((p) => p.classList.toggle('active', p.dataset.pane === name))
+      $('.sp-body').scrollTop = 0
+      fitPanel()
     })
   })
 
@@ -603,6 +638,7 @@ function buildSettingsPanel(): void {
     if (fdesc) fdesc.textContent = fmode === 'block' ? L.filterBlockDesc : fmode === 'allow' ? L.filterAllowDesc : L.filterAllDesc
     const winwrap = panelEl!.querySelector('#sp-winwrap') as HTMLElement | null
     if (winwrap) winwrap.style.display = fmode === 'all' ? 'none' : ''
+    fitPanel()
   }
   syncMode()
 
@@ -672,7 +708,7 @@ function buildSettingsPanel(): void {
     const extra = s.attachAllow.filter((e) => !liveExes.has(e)).map((e) => ({ title: L.winNotRunning, className: '', exe: e }))
     const items = [...live, ...extra]
     winlist.textContent = ''
-    if (!items.length) { winlist.textContent = L.winEmpty; return }
+    if (!items.length) { winlist.textContent = L.winEmpty; fitPanel(); return }
     // 네이티브 <table> — 브라우저가 열을 자동 정렬(table-layout:fixed로 폭 고정).
     const table = document.createElement('table')
     table.className = 'sp-wintable'
@@ -711,6 +747,7 @@ function buildSettingsPanel(): void {
     })
     table.appendChild(tbody)
     winlist.appendChild(table)
+    fitPanel()
   }
   $('#sp-winrefresh').addEventListener('click', () => { renderWinlist() })
   renderWinlist()
@@ -776,9 +813,6 @@ function buildSettingsPanel(): void {
   let pdrag: { dx: number; dy: number } | null = null
   title.addEventListener('pointerdown', (e: PointerEvent) => {
     const r = panelEl!.getBoundingClientRect()
-    panelEl!.style.right = 'auto'
-    panelEl!.style.left = r.left + 'px'
-    panelEl!.style.top = r.top + 'px'
     pdrag = { dx: e.clientX - r.left, dy: e.clientY - r.top }
     dragActive = true
     title.setPointerCapture(e.pointerId)
@@ -786,8 +820,8 @@ function buildSettingsPanel(): void {
   })
   title.addEventListener('pointermove', (e: PointerEvent) => {
     if (!pdrag) return
-    panelEl!.style.left = (e.clientX - pdrag.dx) + 'px'
-    panelEl!.style.top = (e.clientY - pdrag.dy) + 'px'
+    panelPos = { x: e.clientX - pdrag.dx, y: e.clientY - pdrag.dy }
+    fitPanel()
   })
   title.addEventListener('pointerup', (e: PointerEvent) => {
     if (!pdrag) return
@@ -800,6 +834,7 @@ function buildSettingsPanel(): void {
 function showSettingsPanel(show: boolean): void {
   if (show) buildSettingsPanel()
   if (panelEl) panelEl.style.display = show ? 'block' : 'none'
+  fitPanel()
 }
 
 // 스크롤 버튼의 서브라벨(스크롤↑/↓)을 현재 언어로 갱신. 커스텀 키 버튼은 저장된 label 유지.
@@ -1042,6 +1077,7 @@ function applyScreenArea(area: ScreenArea): void {
   placeButtons()
   if (editKeyEl) placeHoldKey(editKeyEl, settings?.editKey ?? null, 'left')
   if (quitKeyEl) placeHoldKey(quitKeyEl, settings?.quitKey ?? null, 'right')
+  fitPanel()
 }
 window.api.onScreenArea((area) => applyScreenArea(area))
 

@@ -255,6 +255,42 @@ body.edit .rbtn.edit-key { cursor: move; }
 #settings-panel .sp-pane { display: none; }
 #settings-panel .sp-pane.active { display: block; }
 
+/* 화면이 낮아 다 못 담을 때만(.compact, main.ts의 fitPanel) 탭 내용이 스크롤된다.
+   창 목록은 따로 스크롤하지 않고 함께 움직여 스크롤이 하나뿐이다. 막대는 잡기 쉽게 넓고,
+   끌지 않아도 화살표나 막대의 빈 곳을 클릭해 움직일 수 있다. */
+#settings-panel.compact .sp-body {
+  overflow-y: auto;
+  overflow-x: hidden;
+  margin-right: -12px;
+}
+#settings-panel.compact .sp-pane { padding-right: 8px; }
+#settings-panel.compact .sp-winlist { max-height: none; overflow: clip; }
+#settings-panel.compact .sp-body::-webkit-scrollbar { width: 32px; }
+#settings-panel.compact .sp-body::-webkit-scrollbar-track {
+  background: #1e293b;
+  border-radius: 8px;
+}
+#settings-panel.compact .sp-body::-webkit-scrollbar-thumb {
+  min-height: 48px;
+  background: #64748b;
+  border: 3px solid #1e293b;
+  border-radius: 8px;
+}
+#settings-panel.compact .sp-body::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+#settings-panel.compact .sp-body::-webkit-scrollbar-button:single-button {
+  display: block;
+  height: 40px;
+  background: #334155 center / 14px 9px no-repeat;
+  border-radius: 8px;
+}
+#settings-panel.compact .sp-body::-webkit-scrollbar-button:single-button:hover { background-color: #475569; }
+#settings-panel.compact .sp-body::-webkit-scrollbar-button:single-button:vertical:decrement {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 9'%3E%3Cpath d='M7 0l7 9H0z' fill='%23e2e8f0'/%3E%3C/svg%3E");
+}
+#settings-panel.compact .sp-body::-webkit-scrollbar-button:single-button:vertical:increment {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 9'%3E%3Cpath d='M7 9L0 0h14z' fill='%23e2e8f0'/%3E%3C/svg%3E");
+}
+
 /* 탭 내부 2열 그리드 (넓은 항목은 sp-wide로 전폭) */
 #settings-panel .sp-grid {
   display: grid;
